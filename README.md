@@ -36,6 +36,12 @@ Atlante-Lessinia/
 
 I dati non sono mai scritti dentro l'interfaccia: coordinate e numeri stanno solo nei file di `data/`.
 
+## Tavola a matrice (`matrice.html`)
+
+Seconda pagina, raggiungibile dal link nell'intestazione dell'atlante. Disegna la Lessinia come griglia di simboli su Canvas 2D: × per il bosco, vuoto per prateria e pascolo, punti per l'arbusteto, trattini per roccia e ghiaione, tratteggio per abitati e cave. Fiumi, torrenti e laghi sono a linea continua. La griglia (lato regolabile da 60 a 400 m) si ricava nel browser dai GeoJSON OSM già presenti in `app/data/`. Una cella prende la classe che ne copre più di metà.
+
+Sorgenti: `src/matrice.html` e `src/matrice.js`. Il codice segue la sequenza `buildGrid` → `transform` → `render`. I futuri cursori (espansione del bosco, quota) andranno in `transform()`, che per ora restituisce la griglia invariata.
+
 ## Novità della versione 0.2
 
 Aggiornamento del 17 ottobre 2026: **Fototrappole del lupo**, nel gruppo F dei Livelli. 13 schede di località e reti della Lessinia veronese, trentina e vicentina, con 16 link video e 24 fonti. Ricerca per luogo, provincia o autore; filtro per anno delle evidenze; collegamenti tra località e reti. Tutte le posizioni sono dichiaratamente indicative. Le schede non corrispondono a 13 dispositivi distinti e non costituiscono un censimento esaustivo. Le disponibilità video non confermate sono indicate, con rinvio alla pagina fonte. Metodo e limiti in `research/fototrappole_lupo.md`.
