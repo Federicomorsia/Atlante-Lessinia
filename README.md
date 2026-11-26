@@ -50,6 +50,7 @@ Sorgenti: `src/matrice.html` e `src/matrice.js`. Il codice segue la sequenza `bu
 Terza pagina, raggiungibile dall'intestazione dell'atlante o dal pulsante *Personalizza ed esporta →*, che apre la stessa inquadratura con gli stessi livelli accesi e lo stesso intervallo di anni.
 
 - **Tutti i livelli mappabili del catalogo** (42), scomposti in 81 elementi dove un livello ha categorie: classi delle coperture OSM, 12 categorie VASA per periodo, tipi di strade e sentieri, categorie di eventi, tipi di ambito.
+- **Tutte le aree attive**: in cima alla lista, un colore, una tecnica, un'opacità e una fusione da dare in un colpo solo a tutti i poligoni accesi.
 - **Resa per elemento**: poligoni a campitura, tratteggio, puntinato, solo contorno o foto ritagliata; linee con spessore e tratto; punti con forma e dimensione; opacità e fusione (normale, moltiplica, scolora…) per ogni elemento.
 - **Inquadratura**: trascina e usa la rotella sul foglio; proporzione, larghezza in mm, risoluzione. L'inquadratura non cambia quando cambiano livelli o stili, così esportazioni diverse si sovrappongono esattamente.
 - **Superfici**: facoltative sull'immagine, sulle singole tessere e in un riquadro dei totali.

@@ -169,7 +169,7 @@ function prep(fc) {
     o.b = [x0, y0, x1, y1]; return o;
   });
 }
-const file = u => FILES[u] || (FILES[u] = getJSON(u).then(prep));
+const file = u => FILES[u] || (FILES[u] = getJSON(u).then(prep).catch(e => { delete FILES[u]; throw e; }));   // a failed load is retried next time
 const IMGS = {};
 const image = u => IMGS[u] || (IMGS[u] = new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ko; im.src = u; }));
 // comuni joined with wolf packs (2022) and predations per comune (2022), as in the atlas
@@ -321,7 +321,7 @@ function labelPt(f, rect) {
 }
 const yearsOk = (d, f) => { if (d.anno) return d.anno >= S.yr[0] && d.anno <= S.yr[1]; if (d.anni) return d.anni(f).some(y => y >= S.yr[0] && y <= S.yr[1]); return true; };
 const LOADED = {};
-async function feats(d) { if (!d.src) return []; if (!LOADED[d.id]) LOADED[d.id] = d.src().then(all => all.filter(f => !d.filter || d.filter(f))); return LOADED[d.id]; }
+async function feats(d) { if (!d.src) return []; if (!LOADED[d.id]) LOADED[d.id] = d.src().then(all => all.filter(f => !d.filter || d.filter(f))).catch(e => { delete LOADED[d.id]; throw e; }); return LOADED[d.id]; }
 const visibleItems = () => D.filter(d => S.items[d.id].on);
 const fmtArea = (m2, unit = S.unit) => { const ha = m2 / 1e4, u = unit === 'auto' ? (ha >= 1 ? 'ha' : 'm2') : unit; return u === 'ha' ? nf(ha, ha < 1 ? 3 : ha < 10 ? 2 : 1) + ' ha' : Math.round(m2).toLocaleString('it-IT') + ' m²'; };
 const fmtLen = m => m >= 1000 ? nf(m / 1000, 2) + ' km' : Math.round(m) + ' m';
@@ -539,8 +539,25 @@ async function frameTo(k) {
   save(); schedule();
 }
 let openEd = null;
+function refreshSwatches() {   // redraw the little swatches without rebuilding the list (keeps the colour picker open)
+  document.querySelectorAll('#layers canvas[data-id]').forEach(c => { const d = ITEM[c.dataset.id], x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); swatchDraw(x, d, S.items[d.id], 3, 4, 20); });
+}
 function buildLayers() {
   const host = $('#layers'), q = norm($('#lq').value.trim()); host.innerHTML = '';
+  // one control for every active area: colour, technique, opacity and blend at once
+  const act = D.filter(d => d.geom === 'poly' && S.items[d.id].on), first = act[0] && S.items[act[0].id];
+  const bulk = h('div', { class: 'ed', style: 'margin:10px 0 8px;border-left-color:var(--accent)' },
+    h('div', { class: 'sub', style: 'margin-top:0' }, act.length ? `Tutte le aree attive · ${act.length}` : 'Tutte le aree attive · nessuna accesa'));
+  if (act.length) {
+    const each = fn => act.forEach(d => fn(S.items[d.id]));
+    bulk.append(
+      row('Colore', h('div', { class: 'row2', style: 'flex-wrap:nowrap' }, col('b-c', first.mode === 'contorno' ? first.sc : first.color, live(v => { each(st => { if (st.mode === 'contorno') st.sc = v; else st.color = v; }); refreshSwatches(); })), h('span', { class: 'note', style: 'margin:0' }, 'stesso colore a tutte'))),
+      row('Tecnica', sel('b-m', [['', '— lascia com\'è —'], ...MODES], '', v => { if (v) set(() => each(st => { st.mode = v; if (v === 'contorno') st.stroke = true; }), true); })),
+      row('Opacità', rng('b-a', .05, 1, .05, first.alpha, live(v => each(st => st.alpha = v)))),
+      row('Fusione', sel('b-b', [['', '— lascia com\'è —'], ...BLENDS], '', v => { if (v) set(() => each(st => st.blend = v), true); })));
+  }
+  bulk.append(h('p', { class: 'note' }, 'Per cambiare un\'area sola clicca il suo campione di colore nella lista.'));
+  host.append(bulk);
   const groups = [...CAT.gruppi.map(g => g.id), 'L'];
   let total = 0;
   for (const gid of groups) {
@@ -555,7 +572,7 @@ function buildLayers() {
       const st = S.items[d.id];
       if (d.layer !== lastLayer && D.filter(x => x.layer === d.layer).length > 1) { det.append(h('div', { class: 'sub' }, LYR[d.layer].titolo)); }
       lastLayer = d.layer;
-      const sw = document.createElement('canvas'); sw.width = 52; sw.height = 28; swatchDraw(sw.getContext('2d'), d, st, 3, 4, 20); sw.style.width = '26px'; sw.style.height = '14px';
+      const sw = document.createElement('canvas'); sw.width = 52; sw.height = 28; sw.dataset.id = d.id; swatchDraw(sw.getContext('2d'), d, st, 3, 4, 20); sw.style.width = '26px'; sw.style.height = '14px';
       const it = h('div', { class: 'it' + (st.on ? '' : ' off') },
         chk('c-' + d.id, st.on, v => set(() => st.on = v, true)),
         h('button', { class: 'sw', type: 'button', title: 'Modifica la resa', 'aria-label': 'Modifica la resa di ' + d.t, onclick: () => { openEd = openEd === d.id ? null : d.id; buildLayers(); } }, sw),
