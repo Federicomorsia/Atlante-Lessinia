@@ -166,5 +166,26 @@
   "formato": "PDF",
   "anno": "2013–2025",
   "note": "PDF non scaricabili dagli strumenti automatici; usati il rapporto 2023 (copia), i comunicati e gli aggiornamenti mensili 2025–2026."
+ },
+ {
+  "dataset": "Uso del suolo VASA · Alti Pascoli, attuale e 1954",
+  "stato": "parziale",
+  "formato": "WFS CCS 2012 + mappe PDF georiferite → GeoJSON",
+  "anno": "1954; 2012/2015",
+  "note": "Attuale: CCS 2012 riclassificata in Veneto, digitalizzazione nella parte trentina. 1954: solo digitalizzazione della mappa dell'allegato. Superfici entro ±2% dalle tabelle VASA per prati e boschi."
+ },
+ {
+  "dataset": "Perimetro degli Alti Pascoli della Lessinia",
+  "stato": "parziale",
+  "formato": "Mappa PDF georiferita → GeoJSON",
+  "anno": "2020",
+  "note": "Perimetro ufficiale non scaricabile; ricostruito con scarto dello 0,16% sulla superficie dichiarata."
+ },
+ {
+  "dataset": "Ortofoto 2015 Veneto + Trentino",
+  "stato": "integrato",
+  "formato": "WMS → JPEG EPSG:3857",
+  "anno": "2015",
+  "note": "Circa 10 m di risoluzione a terra sull'intera estensione dell'atlante."
  }
 ]

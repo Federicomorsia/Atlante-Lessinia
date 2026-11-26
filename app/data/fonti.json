@@ -428,5 +428,60 @@
   "url": "https://corrieredelveneto.corriere.it/veneto/notizie/cronaca/2017/15-febbraio-2017/i-lupi-lessinia--ecco-nuovo-video-2401290647741.shtml",
   "licenza": "Contenuti degli autori; solo collegamento alla fonte",
   "consultato": "2026-10-17"
+ },
+ {
+  "id": "VASA2020",
+  "titolo": "Valutazione storico ambientale degli Alti Pascoli della Lessinia (VASA), Allegato n. 2 al dossier di candidatura",
+  "autore": "Dossier di candidatura degli Alti Pascoli della Lessinia",
+  "anno": 2020,
+  "tipo": "Studio tecnico (PDF)",
+  "url": "",
+  "licenza": "Documento del dossier; nessuna licenza dichiarata",
+  "consultato": "2026-11-26",
+  "note": "Mappe degli usi del suolo 1954 e attuali in 12 categorie, tabelle delle superfici e delle dinamiche. Perimetro, uso 1954, parte trentina e pozze sono ricostruiti dalle immagini delle mappe (metodo in research/vasa_ricostruzione/)."
+ },
+ {
+  "id": "VENETO_CCS2012",
+  "titolo": "Banca dati della Carta della Copertura del Suolo, aggiornamento 2012",
+  "autore": "Regione del Veneto",
+  "anno": 2012,
+  "tipo": "Dataset ufficiale (WFS rv:c0506121_ccs2012s)",
+  "url": "https://inspire-geoportal.ec.europa.eu/srv/api/records/r_veneto:c0506121_CCS2012S",
+  "licenza": "IODL 2.0",
+  "consultato": "2026-11-26",
+  "note": "Base dell'uso del suolo VASA attuale. Codici Corine di quarto e quinto livello riclassificati nelle 12 categorie VASA secondo la tabella dell'allegato."
+ },
+ {
+  "id": "VENETO_FORESTE1954",
+  "titolo": "Boschi al 1954 (L'evoluzione dei boschi veneti)",
+  "autore": "Regione del Veneto",
+  "anno": 2011,
+  "tipo": "Dataset ufficiale (WFS rv:c0605091_foreste1954)",
+  "url": "https://idt2.regione.veneto.it/",
+  "licenza": "IODL 2.0",
+  "consultato": "2026-11-26",
+  "note": "Fotointerpretazione del volo GAI 1954; classi bosco / non bosco / non classificabile."
+ },
+ {
+  "id": "VENETO_ORTO2015",
+  "titolo": "Ortofoto 2015",
+  "autore": "Regione del Veneto",
+  "anno": 2015,
+  "tipo": "Servizio WMS (rv:OrthoPhoto_2015_pyramid)",
+  "url": "https://idt2.regione.veneto.it/",
+  "licenza": "IODL 2.0",
+  "consultato": "2026-11-26",
+  "note": "Ricampionata in EPSG:3857 a circa 10 m."
+ },
+ {
+  "id": "PAT_ORTO2015",
+  "titolo": "Ortofoto digitale 2015",
+  "autore": "Provincia autonoma di Trento",
+  "anno": 2015,
+  "tipo": "Servizio WMS (ecw-rgb-2015)",
+  "url": "https://www.provincia.tn.it/News/Approfondimenti/Ortofoto-digitale-2015",
+  "licenza": "Vedi condizioni PAT",
+  "consultato": "2026-11-26",
+  "note": "Usata solo dove manca l'ortofoto veneta (Ala, Avio, Vallagarina)."
  }
 ]

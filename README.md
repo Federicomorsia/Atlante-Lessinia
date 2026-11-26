@@ -18,13 +18,16 @@ La versione locale esporta la vista in PNG (pulsante *Esporta PNG*) con scala gr
 Atlante-Lessinia/
 ├── app/                  atlante pronto all'uso (interfaccia + dati)
 │   ├── index.html        interfaccia (MapLibre GL JS 4.7.1, nessuna API key)
+│   ├── matrice.html      tavola a matrice (Canvas 2D)
+│   ├── compositore.html  livelli personalizzabili, esportazione PNG + TXT (Canvas 2D)
 │   ├── data/             tutti i livelli: GeoJSON, raster, catalogo, fonti
 │   └── vendor/           copia locale di MapLibre
 ├── data/                 livelli di base elaborati (output degli script)
-├── raw/                  dati originali scaricati (ISTAT, EEA, TINITALY, OSM)
+├── raw/                  dati originali scaricati (ISTAT, EEA, TINITALY, OSM, VASA, ortofoto)
 ├── scripts/              elaborazione dei dati di base (Python)
-├── build/                dati tematici (thematic.py) e assemblaggio (make.py)
-└── src/                  sorgenti dell'interfaccia (index.html, app.js)
+├── build/                dati tematici (thematic.py, vasa.py) e assemblaggio (make.py)
+├── research/             schede delle ricerche; vasa_ricostruzione/ = metodo della VASA
+└── src/                  sorgenti delle pagine (index, matrice, compositore)
 ```
 
 ## Aggiungere un dataset
@@ -41,6 +44,31 @@ I dati non sono mai scritti dentro l'interfaccia: coordinate e numeri stanno sol
 Seconda pagina, raggiungibile dal link nell'intestazione dell'atlante. Disegna la Lessinia come griglia di simboli su Canvas 2D: × per il bosco, vuoto per prateria e pascolo, punti per l'arbusteto, trattini per roccia e ghiaione, tratteggio per abitati e cave. Fiumi, torrenti e laghi sono a linea continua. La griglia (lato regolabile da 60 a 400 m) si ricava nel browser dai GeoJSON OSM già presenti in `app/data/`. Una cella prende la classe che ne copre più di metà.
 
 Sorgenti: `src/matrice.html` e `src/matrice.js`. Il codice segue la sequenza `buildGrid` → `transform` → `render`. I futuri cursori (espansione del bosco, quota) andranno in `transform()`, che per ora restituisce la griglia invariata.
+
+## Compositore (`compositore.html`)
+
+Terza pagina, raggiungibile dall'intestazione dell'atlante o dal pulsante *Personalizza ed esporta →*, che apre la stessa inquadratura con gli stessi livelli accesi e lo stesso intervallo di anni.
+
+- **Tutti i livelli mappabili del catalogo** (42), scomposti in 81 elementi dove un livello ha categorie: classi delle coperture OSM, 12 categorie VASA per periodo, tipi di strade e sentieri, categorie di eventi, tipi di ambito.
+- **Resa per elemento**: poligoni a campitura, tratteggio, puntinato, solo contorno o foto ritagliata; linee con spessore e tratto; punti con forma e dimensione; opacità e fusione (normale, moltiplica, scolora…) per ogni elemento.
+- **Inquadratura**: trascina e usa la rotella sul foglio; proporzione, larghezza in mm, risoluzione. L'inquadratura non cambia quando cambiano livelli o stili, così esportazioni diverse si sovrappongono esattamente.
+- **Superfici**: facoltative sull'immagine, sulle singole tessere e in un riquadro dei totali.
+- **Esportazione**: un PNG e un TXT con lo stesso nome. Il TXT riporta inquadratura in WGS84, area inquadrata, per ogni elemento visibile resa, superficie in ha e m² con percentuale dell'inquadratura, lunghezze in km, numero di elementi, una tabella separata da tabulazioni e le fonti.
+
+Il disegno è in Web Mercator come l'atlante; superfici e lunghezze sono corrette per la latitudine e calcolate solo dentro l'inquadratura (ritaglio dei poligoni sul rettangolo). Poligoni sovrapposti dello stesso livello, frequenti in OSM, vengono contati più volte. Lo stato della pagina resta nel browser (`localStorage`).
+
+## Paesaggio rurale storico · Alti Pascoli (gruppo 07)
+
+Nuovo gruppo di livelli dalla *Valutazione storico ambientale* (VASA, allegato n. 2 del dossier di candidatura degli Alti Pascoli della Lessinia al Registro nazionale dei paesaggi rurali storici):
+
+- **Perimetro degli Alti Pascoli**: ricavato dalla mappa della VASA georiferita sulla Carta della Copertura del Suolo 2012; 10.394 ha contro i 10.377 dichiarati.
+- **Uso del suolo VASA · attuale**: in Veneto la CCS 2012 della Regione riclassificata nelle 12 categorie VASA secondo la tabella dell'allegato; ad Ala e Avio digitalizzato dalla mappa. Le correzioni fatte dagli autori sull'ortofoto 2015 non sono pubbliche, per questo rocce e vegetazione rada differiscono dalle tabelle.
+- **Uso del suolo VASA · 1954**: digitalizzato dalla mappa 1954 dell'allegato (la fotointerpretazione del volo GAI non è pubblicata). Nell'atlante si vede un periodo alla volta.
+- **Boschi al 1954 · Regione Veneto**: la fonte citata dalla VASA per i boschi, solo parte veneta.
+- **Pozze d'alpeggio VASA** (attuale e 1954): punti letti dalla mappa, ± 20 m. Le pozze OSM restano nel livello 01.
+- **Ortofoto 2015** (gruppo 01): Regione del Veneto, con la parte trentina dalla Provincia di Trento; spenta all'avvio.
+
+Ricostruzione: `python3 build/vasa.py` (richiede `pyproj shapely pillow numpy scipy`) legge `raw/vasa/` e `raw/rv_ortofoto/`, scrive i file in `app/data/` e `data/` e aggiunge le proprie voci a catalogo, fonti e registro. **`build/thematic.py` riscrive `fonti.json` da zero: dopo averlo eseguito, riesegui `build/vasa.py`.** Il metodo di georeferenziazione e digitalizzazione è in `research/vasa_ricostruzione/`.
 
 ## Novità della versione 0.2
 
@@ -79,6 +107,10 @@ Ogni elemento ha un campo `stato`:
 | Predazioni per area / comune | Parco Lessinia 2023; MUSE–PAT 2023; Regione Veneto 2020; stampa | PDF / web | 2019–2025 | — | Ripartizione per comune parziale |
 | Osservazioni storiche del lupo | Menini 2015; Bombieri et al. 2022 | PDF | 2012 | — | Localizzate al toponimo |
 | Branchi per comune | Parco Lessinia 2023 | PDF | 2022 | — | Non sono perimetri di territorio |
+| Uso del suolo VASA attuale | Regione del Veneto, CCS 2012 (WFS) + allegato VASA | WFS / PDF | 2012–2015 | IODL 2.0 / — | Correzioni degli autori non pubbliche; Trentino digitalizzato |
+| Uso del suolo VASA 1954, perimetro, pozze | Allegato VASA (dossier di candidatura) | PDF | 1954; 2020 | — | Digitalizzati da immagini a 11–17 m/pixel |
+| Boschi al 1954 | Regione del Veneto, foreste1954 (WFS) | WFS | 1954 | IODL 2.0 | Solo Veneto |
+| Ortofoto 2015 | Regione del Veneto (WMS) e PAT (WMS) | JPEG | 2015 | IODL 2.0 / PAT | Ricampionata a circa 10 m |
 
 Consultazione di tutte le fonti: 10 ottobre 2026. L'elenco completo con URL è in `app/data/fonti.json` e nel pannello *Fonti* dell'atlante.
 

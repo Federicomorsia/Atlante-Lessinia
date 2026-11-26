@@ -26,6 +26,10 @@
    "titolo": "Sistema degli alpeggi"
   },
   {
+   "id": "07",
+   "titolo": "Paesaggio rurale storico · Alti Pascoli (VASA)"
+  },
+  {
    "id": "04",
    "titolo": "Presenza del lupo"
   },
@@ -66,6 +70,25 @@
    "legenda": {
     "forma": "raster",
     "testo": "Ombreggiatura da DTM 10 m, luce da NO"
+   }
+  },
+  {
+   "id": "ortofoto",
+   "gruppo": "01",
+   "titolo": "Ortofoto 2015",
+   "tipo": "raster",
+   "file": "data/ortofoto_2015_3857.jpg",
+   "fonti": [
+    "VENETO_ORTO2015",
+    "PAT_ORTO2015"
+   ],
+   "stato": "verificato",
+   "periodo": "2015",
+   "visibile": false,
+   "nota": "Veneto e Trentino uniti e ricampionati a circa 10 m; tono della parte trentina adattato.",
+   "legenda": {
+    "forma": "raster",
+    "testo": "Regione del Veneto e Provincia di Trento, 2015"
    }
   },
   {
@@ -406,6 +429,227 @@
     "forma": "quadrato",
     "colore": "#1D2226",
     "testo": "Pieno = edificio mappato · vuoto = solo toponimo"
+   }
+  },
+  {
+   "id": "vasa_perimetro",
+   "gruppo": "07",
+   "titolo": "Perimetro degli Alti Pascoli",
+   "tipo": "geojson",
+   "file": "data/vasa_perimetro.geojson",
+   "fonti": [
+    "VASA2020",
+    "VENETO_CCS2012"
+   ],
+   "stato": "interpretazione",
+   "periodo": "Registro 2020",
+   "visibile": true,
+   "interattivo": true,
+   "nota": "Ricavato dalla mappa VASA: 10.394 ha contro i 10.377 dichiarati.",
+   "legenda": {
+    "forma": "linea",
+    "colore": "#7E8A2E",
+    "spessore": 2,
+    "testo": "Paesaggio iscritto nel Registro nazionale dei paesaggi rurali storici"
+   }
+  },
+  {
+   "id": "vasa_attuale",
+   "gruppo": "07",
+   "titolo": "Uso del suolo VASA · attuale",
+   "tipo": "geojson",
+   "file": "data/vasa_uso_suolo_attuale.geojson",
+   "fonti": [
+    "VENETO_CCS2012",
+    "VASA2020"
+   ],
+   "stato": "verificato",
+   "periodo": "CCS 2012 / ortofoto 2015",
+   "visibile": false,
+   "interattivo": true,
+   "nota": "Veneto: CCS 2012 riclassificata. Ala e Avio: digitalizzati dalla mappa VASA.",
+   "legenda": {
+    "forma": "categorie",
+    "voci": [
+     [
+      "Prati e pascoli",
+      "#4FB848"
+     ],
+     [
+      "Zone boscate",
+      "#F5822A"
+     ],
+     [
+      "Aree a vegetazione rada",
+      "#E1BF6C"
+     ],
+     [
+      "Rocce nude",
+      "#545B56"
+     ],
+     [
+      "Prati stabili (foraggere permanenti)",
+      "#9955A1"
+     ],
+     [
+      "Zone urbanizzate di tipo residenziale",
+      "#18406E"
+     ],
+     [
+      "Zone industriali, commerciali ed infrastrutturali",
+      "#644D9F"
+     ],
+     [
+      "Pozze alpeggio",
+      "#56C8E0"
+     ],
+     [
+      "Malghe",
+      "#E32440"
+     ],
+     [
+      "Zone verdi artificiali non agricole",
+      "#7EC56C"
+     ],
+     [
+      "Corsi di acqua naturale",
+      "#CE7EA6"
+     ],
+     [
+      "Zone estrattive, cantieri, discariche e terreni artefatti e abbandonati",
+      "#5D61AC"
+     ]
+    ],
+    "testo": "Dodici categorie VASA, colori della legenda originale"
+   }
+  },
+  {
+   "id": "vasa_1954",
+   "gruppo": "07",
+   "titolo": "Uso del suolo VASA · 1954",
+   "tipo": "geojson",
+   "file": "data/vasa_uso_suolo_1954.geojson",
+   "fonti": [
+    "VASA2020",
+    "VENETO_FORESTE1954"
+   ],
+   "stato": "interpretazione",
+   "periodo": "1954 (volo GAI)",
+   "visibile": false,
+   "interattivo": true,
+   "nota": "Digitalizzato dai colori della mappa 1954 dell'allegato: la fotointerpretazione originale non è pubblicata.",
+   "legenda": {
+    "forma": "categorie",
+    "voci": [
+     [
+      "Prati e pascoli",
+      "#4FB848"
+     ],
+     [
+      "Zone boscate",
+      "#F5822A"
+     ],
+     [
+      "Aree a vegetazione rada",
+      "#E1BF6C"
+     ],
+     [
+      "Rocce nude",
+      "#545B56"
+     ],
+     [
+      "Prati stabili (foraggere permanenti)",
+      "#9955A1"
+     ],
+     [
+      "Zone urbanizzate di tipo residenziale",
+      "#18406E"
+     ],
+     [
+      "Zone industriali, commerciali ed infrastrutturali",
+      "#644D9F"
+     ],
+     [
+      "Pozze alpeggio",
+      "#56C8E0"
+     ],
+     [
+      "Malghe",
+      "#E32440"
+     ],
+     [
+      "Zone verdi artificiali non agricole",
+      "#7EC56C"
+     ],
+     [
+      "Corsi di acqua naturale",
+      "#CE7EA6"
+     ],
+     [
+      "Zone estrattive, cantieri, discariche e terreni artefatti e abbandonati",
+      "#5D61AC"
+     ]
+    ],
+    "testo": "Dodici categorie VASA, colori della legenda originale"
+   }
+  },
+  {
+   "id": "rv_boschi_1954",
+   "gruppo": "07",
+   "titolo": "Boschi al 1954 · Regione Veneto",
+   "tipo": "geojson",
+   "file": "data/rv_boschi_1954.geojson",
+   "fonti": [
+    "VENETO_FORESTE1954"
+   ],
+   "stato": "verificato",
+   "periodo": "1954",
+   "visibile": false,
+   "interattivo": true,
+   "nota": "Solo dentro il perimetro e solo in Veneto.",
+   "legenda": {
+    "forma": "bordo",
+    "colore": "#6B4A2B",
+    "tratteggio": "2 2",
+    "testo": "Fonte citata dalla VASA per i boschi al 1954"
+   }
+  },
+  {
+   "id": "vasa_pozze",
+   "gruppo": "07",
+   "titolo": "Pozze d'alpeggio VASA · attuale",
+   "tipo": "geojson",
+   "file": "data/vasa_pozze_attuale.geojson",
+   "fonti": [
+    "VASA2020"
+   ],
+   "stato": "interpretazione",
+   "periodo": "attuale",
+   "visibile": false,
+   "interattivo": true,
+   "nota": "Puntini della mappa VASA, ± 20 m. Le pozze OSM sono nel livello 01 \"Specchi d'acqua\".",
+   "legenda": {
+    "forma": "punto",
+    "colore": "#2F6FA0"
+   }
+  },
+  {
+   "id": "vasa_pozze_1954",
+   "gruppo": "07",
+   "titolo": "Pozze d'alpeggio VASA · 1954",
+   "tipo": "geojson",
+   "file": "data/vasa_pozze_1954.geojson",
+   "fonti": [
+    "VASA2020"
+   ],
+   "stato": "interpretazione",
+   "periodo": "1954",
+   "visibile": false,
+   "interattivo": true,
+   "nota": "Puntini della mappa VASA 1954, ± 20 m.",
+   "legenda": {
+    "forma": "punto",
+    "colore": "#7A5A2E"
    }
   },
   {

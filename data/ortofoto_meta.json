@@ -1,0 +1,1 @@
+{"coordinates": [[10.8, 45.84], [11.34, 45.84], [11.34, 45.48], [10.8, 45.48]], "bounds_lonlat": [10.8, 45.48, 11.34, 45.84], "size": [4096, 3907], "crs": "EPSG:3857", "fonti": ["Regione del Veneto, OrthoPhoto 2015 (WMS rv:OrthoPhoto_2015_pyramid)", "Provincia autonoma di Trento, ortofoto 2015 (WMS ecw-rgb-2015)"], "pixel_trentino": 0.167, "pixel_vuoti": 0.001}

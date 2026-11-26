@@ -5,13 +5,14 @@ app/ è la directory servita localmente e configurata per Vercel.
 Pagine:
   src/index.html   + src/app.js      -> app/index.html    (atlante MapLibre)
   src/matrice.html + src/matrice.js  -> app/matrice.html  (tavola a matrice, Canvas 2D)
+  src/compositore.html + src/compositore.js -> app/compositore.html (livelli personalizzabili, export PNG + TXT)
 """
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MAPLIBRE_CSS = (ROOT / 'app/vendor/maplibre-gl.css').read_text()
 
-PAGES = [('index.html', 'app.js'), ('matrice.html', 'matrice.js')]
+PAGES = [('index.html', 'app.js'), ('matrice.html', 'matrice.js'), ('compositore.html', 'compositore.js')]
 
 
 def build(page, script):

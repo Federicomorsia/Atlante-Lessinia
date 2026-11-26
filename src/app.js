@@ -45,7 +45,7 @@ map.touchZoomRotate.disableRotation();
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: 'metric' }), 'bottom-left');
 map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution:
-  'Confini © ISTAT 2026 · Aree protette © EEA 2024 · DTM TINITALY 1.1 © INGV (CC BY 4.0) · © OpenStreetMap contributors (ODbL)' }), 'bottom-right');
+  'Confini © ISTAT 2026 · Aree protette © EEA 2024 · DTM TINITALY 1.1 © INGV (CC BY 4.0) · © OpenStreetMap contributors (ODbL) · Uso del suolo e ortofoto © Regione del Veneto (IODL 2.0) · Ortofoto © PAT' }), 'bottom-right');
 await new Promise(r => map.once('load', r));
 
 // hatch patterns for Natura 2000
@@ -83,6 +83,9 @@ const INTER = {};
 const dem = await getJSON('data/dem_meta.json');
 map.addSource('rilievo', { type: 'image', url: 'data/dem_hillshade_3857.jpg', coordinates: dem.coordinates });
 L('rilievo', { id: 'rilievo', type: 'raster', source: 'rilievo', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } });
+const orto = await getJSON('data/ortofoto_meta.json');
+map.addSource('ortofoto', { type: 'image', url: LYR.ortofoto.file, coordinates: orto.coordinates });
+L('ortofoto', { id: 'ortofoto', type: 'raster', source: 'ortofoto', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } });
 
 // ---- 01 coperture
 addGeo('aperto', await src('data/osm_copertura_aperta.geojson'));
@@ -91,6 +94,20 @@ L('aperto', { id: 'aperto', type: 'fill', source: 'aperto', paint: { 'fill-color
 inter('aperto', 'aperto');
 addGeo('boschi', await src('data/osm_boschi.geojson'));
 L('boschi', { id: 'boschi', type: 'fill', source: 'boschi', paint: { 'fill-color': '#B9CDAE', 'fill-opacity': .5 } });
+
+// ---- 07 paesaggio rurale storico (VASA): sopra le coperture OSM, sotto tutte le linee
+const VASA_COL = ['match', ['get', 'categoria'], ...LYR.vasa_attuale.legenda.voci.flat(), '#CCCCCC'];
+for (const id of ['vasa_attuale', 'vasa_1954']) {
+  addGeo(id, await src(LYR[id].file));
+  L(id, { id, type: 'fill', source: id, paint: { 'fill-color': VASA_COL, 'fill-opacity': .72 } });
+  L(id, { id: id + '_l', type: 'line', source: id, minzoom: 11, paint: { 'line-color': '#1D2226', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, .2, 15, .7], 'line-opacity': .45 } });
+  inter(id, id);
+}
+addGeo('rv_boschi_1954', await src(LYR.rv_boschi_1954.file));
+hatch('h-b54', '#6B4A2B', 1);
+L('rv_boschi_1954', { id: 'rv_boschi_1954', type: 'fill', source: 'rv_boschi_1954', paint: { 'fill-pattern': 'h-b54', 'fill-opacity': .55 } });
+L('rv_boschi_1954', { id: 'rv_boschi_1954_l', type: 'line', source: 'rv_boschi_1954', paint: { 'line-color': '#6B4A2B', 'line-width': 1, 'line-dasharray': [2, 2] } });
+inter('rv_boschi_1954', 'rv_boschi_1954');
 
 // ---- 02 aree di tutela (fills under lines)
 addGeo('natda', await src('data/aree_protette_natda.geojson'));
@@ -193,6 +210,11 @@ L('parco', { id: 'parco_halo', type: 'line', source: 'natda', filter: LYR.parco.
 L('parco', { id: 'parco', type: 'line', source: 'natda', filter: LYR.parco.filtro, paint: { 'line-color': C.park, 'line-width': 1.6 } });
 L('parco', { id: 'parco_hit', type: 'fill', source: 'natda', filter: LYR.parco.filtro, paint: { 'fill-color': C.park, 'fill-opacity': 0.01 } });
 inter('parco', 'parco_hit');
+addGeo('vasa_perimetro', await src(LYR.vasa_perimetro.file));
+L('vasa_perimetro', { id: 'vasa_perimetro_h', type: 'line', source: 'vasa_perimetro', paint: { 'line-color': '#FFFFFF', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3, 14, 6], 'line-opacity': .75 } });
+L('vasa_perimetro', { id: 'vasa_perimetro', type: 'line', source: 'vasa_perimetro', paint: { 'line-color': '#7E8A2E', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.4, 14, 2.6] } });
+L('vasa_perimetro', { id: 'vasa_perimetro_hit', type: 'fill', source: 'vasa_perimetro', paint: { 'fill-color': '#7E8A2E', 'fill-opacity': 0.01 } });
+inter('vasa_perimetro', 'vasa_perimetro_hit');
 addGeo('regioni', await src('data/confine_veneto_trentino.geojson'));
 L('regioni', { id: 'regioni_h', type: 'line', source: 'regioni', paint: { 'line-color': '#FFFFFF', 'line-width': 5, 'line-opacity': .7 } });
 L('regioni', { id: 'regioni', type: 'line', source: 'regioni', paint: { 'line-color': C.ink, 'line-width': 2.2, 'line-dasharray': [5, 1.5, 1, 1.5, 1, 1.5] } });
@@ -235,6 +257,11 @@ L('malghe', { id: 'malghe_lab', type: 'symbol', source: 'malghe', minzoom: 13, f
   layout: { 'text-field': ['get', 'nome'], 'text-font': F_REG, 'text-size': 10, 'text-anchor': 'left', 'text-offset': [.7, 0], 'text-max-width': 9, 'text-optional': true },
   paint: { 'text-color': C.ink2, 'text-halo-color': C.paper, 'text-halo-width': 1.5 } });
 inter('malghe', 'malghe');
+for (const [id, col] of [['vasa_pozze', '#2F6FA0'], ['vasa_pozze_1954', '#7A5A2E']]) {
+  addGeo(id, await src(LYR[id].file));
+  L(id, { id, type: 'circle', source: id, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 15, 4], 'circle-color': col, 'circle-stroke-color': C.sheet, 'circle-stroke-width': .8 } });
+  inter(id, id);
+}
 
 // ---- 05 conflitti (proportional, time-aware)
 const conf = await src('data/tema_conflitti_malghe.geojson');
@@ -364,7 +391,13 @@ map.addLayer({ id: 'sel', type: 'circle', source: 'sel', paint: { 'circle-radius
 $('#loading').hidden = true;
 
 // ---------------------------------------------------------------- visibility & time
+const EXCL = { vasa_attuale: 'vasa_1954', vasa_1954: 'vasa_attuale' };
 function setVis(cat, on) {
+  if (on && EXCL[cat] && STATE.vis[EXCL[cat]]) {
+    const o = EXCL[cat]; STATE.vis[o] = false; const cb = $('#v-' + o); if (cb) cb.checked = false;
+    ORDER.filter(([, c]) => c === o).forEach(([id]) => map.setLayoutProperty(id, 'visibility', 'none'));
+    toast('Uso del suolo VASA: un periodo alla volta, i due coprono la stessa area');
+  }
   STATE.vis[cat] = on;
   ORDER.filter(([, c]) => c === cat).forEach(([id]) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'));
   if (cat === 'eventi_tutti') return;
@@ -470,6 +503,7 @@ function renderLayers() {
     if (g.id === 'E') h += `<div class="evf"><div class="note" style="margin:6px 0 4px">Stato di verifica</div><div class="chips" role="group" aria-label="Filtra per stato di verifica">${Object.entries(STATI).map(([k, t]) => `<button class="chip" type="button" data-stato="${k}" aria-pressed="${STATE.evStati[k]}">${t} · ${EVA.filter(r => r.stato === k).length}</button>`).join('')}</div>
       <div class="lyr"><input type="checkbox" id="evLim" ${STATE.limitrofi ? 'checked' : ''}><span>${evSvg('mortalita', false, 26).replace('class="sw"', 'class="sw" style="opacity:.6"')}</span><label for="evLim">Includi territori limitrofi</label><span class="meta">fondovalle, Vallarsa, Baldo</span></div></div>
       <p class="note">Simbolo pieno: località indicata dalla fonte e trovata su OpenStreetMap. Simbolo vuoto: solo il comune è noto (punto rappresentativo del comune). Simbolo piccolo e attenuato: territorio limitrofo. I cerchi numerati raggruppano eventi vicini: avvicinati per separarli. ${EVA.filter(r => !r.in_mappa).length} eventi senza luogo verificabile restano solo nel pannello Eventi.</p>`;
+    if (g.id === '07') h += `<p class="note">Dalla Valutazione storico ambientale (VASA) del dossier di candidatura. Dentro il perimetro l'uso del suolo VASA copre le coperture OSM del gruppo 01: per confrontarle spegni uno dei due. Superfici, legende per categoria ed esportazione con i dati nel <a href="compositore.html">Compositore</a>.</p>`;
     if (g.id === 'D') h += `<p class="note"><b>Interpretazione progettuale, non dato territoriale.</b> Ogni ambito deriva da eventi documentati e usa geometrie reali (comuni ISTAT, perimetro del Parco, praterie OSM attorno alle malghe), ma la sua delimitazione è una scelta della Diplomazia, non un confine ecologico.</p>`;
     if (g.id === 'F') h += `<p class="note">Solo lupo · Lessinia veronese, trentina e vicentina. ${FT.features.length} schede di località e reti, non altrettanti dispositivi. Tutte le posizioni sono indicative; reti e località possono sovrapporsi.</p>
       <details class="ft-browser" open><summary>Esplora fototrappole e video</summary><label for="ftSearch">Cerca località, provincia o autore</label><input id="ftSearch" type="search" placeholder="Es. Scortigara, TN, Borghetti" autocomplete="off"><p class="note" id="ftCount" role="status"></p><ul id="ftList" class="ft-list"></ul></details>
@@ -601,11 +635,11 @@ function renderSources() {
     <div class="sect"><h2>Registro dei dataset</h2><div style="overflow-x:auto"><table class="t avail"><thead><tr><th>Dataset</th><th>Stato</th><th>Formato / anno</th></tr></thead><tbody>
     ${AVAIL.map(d => `<tr><td>${esc(d.dataset)}<div class="note" style="margin:2px 0 0">${esc(d.note)}</div></td><td><span class="${d.stato === 'integrato' ? 'st-ok' : d.stato === 'parziale' ? 'st-part' : 'st-no'}">${esc(d.stato.toUpperCase())}</span></td><td>${esc(d.formato)}<div class="note" style="margin:0">${esc(d.anno)}</div></td></tr>`).join('')}
     </tbody></table></div></div>
-    <div class="sect"><h2>Fonti dei livelli · base 10/10/2026, fototrappole 17/10/2026</h2>${FONTI.map(f => `<div class="src"><div class="id">${esc(f.id)}</div><b>${esc(f.titolo)}</b><div>${esc(f.autore)}${f.anno ? ', ' + f.anno : ''} · ${esc(f.tipo)}</div><div class="lic">Licenza: ${esc(f.licenza)} · <a href="${esc(f.url)}" target="_blank" rel="noopener">apri la fonte</a></div><div class="note" style="margin:3px 0 0">${esc(f.note)}</div></div>`).join('')}</div>`;
+    <div class="sect"><h2>Fonti dei livelli · base 10/10/2026, fototrappole 17/10/2026</h2>${FONTI.map(f => `<div class="src"><div class="id">${esc(f.id)}</div><b>${esc(f.titolo)}</b><div>${esc(f.autore)}${f.anno ? ', ' + f.anno : ''} · ${esc(f.tipo)}</div><div class="lic">Licenza: ${esc(f.licenza)}${f.url ? ` · <a href="${esc(f.url)}" target="_blank" rel="noopener">apri la fonte</a>` : ''}</div><div class="note" style="margin:3px 0 0">${esc(f.note)}</div></div>`).join('')}</div>`;
 }
 
 // ---------------------------------------------------------------- card
-function srcList(ids) { return `<ol class="fonti">${[...new Set(ids)].map(id => { const f = FON[id]; return f ? `<li>${esc(f.autore)}${f.anno ? ' (' + f.anno + ')' : ''}, <i>${esc(f.titolo)}</i>. <a href="${esc(f.url)}" target="_blank" rel="noopener">Fonte</a></li>` : `<li>${esc(id)}</li>`; }).join('')}</ol>`; }
+function srcList(ids) { return `<ol class="fonti">${[...new Set(ids)].map(id => { const f = FON[id]; return f ? `<li>${esc(f.autore)}${f.anno ? ' (' + f.anno + ')' : ''}, <i>${esc(f.titolo)}</i>.${f.url ? ` <a href="${esc(f.url)}" target="_blank" rel="noopener">Fonte</a>` : ''}</li>` : `<li>${esc(id)}</li>`; }).join('')}</ol>`; }
 function coord(f) { const c = f.geometry.type === 'Point' ? f.geometry.coordinates : null; return c ? `${c[1].toFixed(5)} N, ${c[0].toFixed(5)} E` : null; }
 function osmLink(id) { return id ? `<a href="https://www.openstreetmap.org/${esc(id)}" target="_blank" rel="noopener">${esc(id)}</a>` : '—'; }
 function dl(pairs) { return '<dl>' + pairs.filter(p => p[1] != null && p[1] !== '').map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') + '</dl>'; }
@@ -726,6 +760,19 @@ function showCard(cat, f) {
   } else if (cat === 'sentieri') {
     title = (p.ref ? 'CAI ' + p.ref + ' · ' : '') + (p.nome || 'Itinerario'); body = dl([['Rete', esc(p.network)], ['Gestione', esc(p.operator)], ['Da / a', [p.da, p.a].filter(Boolean).map(esc).join(' → ')], ['Difficoltà', esc(p.cai_scale)], ['Relazione OSM', osmLink(p.osm_id)]]);
     if (p.ref === '250') body += `<p>Dorsale Alta della Lessinia, Giazza – Fosse/Peri, circa 40 km. Percorre il crinale Podestaria – Castelberto – Revoltel – Sega di Ala – Passo Fittanze.</p>`;
+  } else if (cat === 'vasa_attuale' || cat === 'vasa_1954') {
+    title = p.categoria; kick = `07 · ${esc(l.titolo)}`;
+    body = dl([['Superficie', `<b>${Number(p.area_ha).toLocaleString('it-IT', { maximumFractionDigits: 2 })} ha</b> (questa tessera)`],
+      ['Fonte', p.fonte === 'ccs2012' ? `CCS 2012 Regione del Veneto · <span class="note">${esc(p.codice_ccs)} ${esc(p.legenda_ccs || '')}</span>` : 'Digitalizzato dalla mappa VASA'], ['Periodo', esc(p.periodo)]])
+      + `<p class="note">${p.fonte === 'ccs2012' ? 'Codice Corine della CCS 2012 riclassificato nelle 12 categorie VASA secondo la tabella dell\'allegato. Gli autori hanno poi corretto la carta sull\'ortofoto 2015: queste correzioni non sono pubbliche.' : 'Ricavato dai colori della mappa dell\'allegato georiferita: confini approssimati a circa 15–20 m.'}</p>`;
+    fon = l.fonti; st = p.fonte === 'ccs2012' ? 'verificato' : 'interpretazione';
+  } else if (cat === 'vasa_perimetro') {
+    title = p.nome; body = dl([['Superficie', `${fmt(p.area_ha)} ha ricostruiti · ${fmt(p.area_dichiarata_ha)} ha dichiarati`], ['Riconoscimento', esc(p.registro)]])
+      + `<p>Paesaggio rurale storico iscritto nel Registro nazionale. Il perimetro ufficiale non è scaricabile: questa linea è ricavata dalla mappa della VASA, georiferita sulla Carta della Copertura del Suolo 2012.</p>`;
+  } else if (cat === 'rv_boschi_1954') {
+    title = 'Bosco al 1954'; body = dl([['Superficie', fmt(p.area_ha) + ' ha (tessera dentro il perimetro)']]) + `<p class="note">Fotointerpretazione regionale del volo GAI 1954, la stessa usata dalla VASA per i boschi. Copre solo la parte veneta.</p>`;
+  } else if (cat === 'vasa_pozze' || cat === 'vasa_pozze_1954') {
+    title = 'Pozza d\'alpeggio'; body = dl([['Periodo', esc(p.periodo)], ['Coordinate', coord(f)]]) + `<p class="note">Posizione letta dai puntini della mappa VASA, precisione circa 20 m. La VASA indica per le pozze una superficie complessiva, non quella delle singole pozze.</p>`;
   } else if (cat === 'aperto') {
     title = p.classe; body = `<p>Copertura del suolo OSM. Le praterie d'altopiano sono in gran parte pascoli d'alpeggio, ma il poligono non corrisponde alla superficie assegnata a una specifica malga.</p>`;
   } else {
@@ -742,7 +789,7 @@ function showCard(cat, f) {
 function focus(f, z) { if (f.geometry.type === 'Point') map.flyTo({ center: f.geometry.coordinates, zoom: Math.max(map.getZoom(), z), duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900 }); }
 
 // click priority: point layers first
-const PRI = ['fototrappole', 'luoghi', 'eventi', 'conflitti', 'malghe', 'sorgenti', 'toponimi', 'sentieri', 'regioni', 'strade', 'piste', 'idro', 'idro_aree', 'pred_comuni', 'lupo_branchi', 'n2000_zps', 'n2000_zsc', 'parco', 'riserve', 'amb_negoziazione', 'amb_mediazione', 'amb_rappresentanza', 'amb_osservazione', 'aperto', 'comuni'];
+const PRI = ['fototrappole', 'luoghi', 'eventi', 'conflitti', 'malghe', 'vasa_pozze', 'vasa_pozze_1954', 'sorgenti', 'toponimi', 'sentieri', 'regioni', 'strade', 'piste', 'idro', 'idro_aree', 'pred_comuni', 'lupo_branchi', 'n2000_zps', 'n2000_zsc', 'parco', 'riserve', 'amb_negoziazione', 'amb_mediazione', 'amb_rappresentanza', 'amb_osservazione', 'rv_boschi_1954', 'vasa_attuale', 'vasa_1954', 'aperto', 'vasa_perimetro', 'comuni'];
 function hit(pt) {
   for (const cat of PRI) {
     if (!STATE.vis[cat] || !INTER[cat]) continue;
@@ -860,6 +907,10 @@ function renderEventList() {
 
 // ---------------------------------------------------------------- toolbar
 $('#btnHome').addEventListener('click', () => map.fitBounds(CAT.vista_iniziale, { padding: 20 }));
+$('#btnComp').addEventListener('click', () => {
+  const b = map.getBounds(), on = CAT.livelli.filter(l => l.tipo !== 'alias' && STATE.vis[l.id]).map(l => l.id);
+  location.href = `compositore.html#b=${[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(5)).join(',')}&l=${on.join(',')}&y=${STATE.yr0},${STATE.yr1}`;
+});
 $('#btnAll').addEventListener('click', () => map.fitBounds(CAT.estensione, { padding: 10 }));
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 3200); }
 $('#btnPng').addEventListener('click', async () => {
