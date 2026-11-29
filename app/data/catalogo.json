@@ -75,20 +75,30 @@
   {
    "id": "ortofoto",
    "gruppo": "01",
-   "titolo": "Ortofoto 2015",
+   "titolo": "Ortofoto",
    "tipo": "raster",
    "file": "data/ortofoto_2015_3857.jpg",
    "fonti": [
+    "VENETO_AGEA2024",
     "VENETO_ORTO2015",
     "PAT_ORTO2015"
    ],
    "stato": "verificato",
-   "periodo": "2015",
+   "periodo": "2024 (Veneto) · 2015 (Trentino)",
    "visibile": false,
-   "nota": "Veneto e Trentino uniti e ricampionati a circa 10 m; tono della parte trentina adattato.",
+   "nota": "In Veneto ortofoto AGEA 2024 a 20 cm, caricata dal servizio WMS regionale alla risoluzione dell'inquadratura. Ad Ala e Avio, e se il servizio non risponde, ortofoto 2015 di Veneto e Trentino ricampionata a circa 10 m.",
    "legenda": {
     "forma": "raster",
-    "testo": "Regione del Veneto e Provincia di Trento, 2015"
+    "testo": "Regione del Veneto (AGEA 2024, 20 cm) · Provincia di Trento 2015"
+   },
+   "wms": {
+    "url": "https://idt2-geoserver.regione.veneto.it/geoserver/wms",
+    "layer": "rv:ortofoto_agea_2024",
+    "zmax": 17,
+    "clip": {
+     "file": "data/confini_regioni.geojson",
+     "nome": "Veneto"
+    }
    }
   },
   {
@@ -748,7 +758,7 @@
     "OSM"
    ],
    "stato": "verificato",
-   "periodo": "OSM, ottobre 2026",
+   "periodo": "OSM, novembre 2026",
    "visibile": true,
    "interattivo": true,
    "legenda": {
@@ -763,21 +773,32 @@
       "Strada locale",
       "#9A938C",
       1.2
+     ],
+     [
+      "Strada dei paesi",
+      "#A8A29C",
+      1
+     ],
+     [
+      "Strada di servizio",
+      "#B3ADA6",
+      0.7
      ]
     ]
-   }
+   },
+   "nota": "Tutta la rete carrabile di OpenStreetMap. Le strade dei paesi compaiono da zoom 12,5 circa, quelle di servizio (accessi, cortili, parcheggi) da zoom 13,5."
   },
   {
    "id": "piste",
    "gruppo": "06",
-   "titolo": "Piste e sentieri non segnati",
+   "titolo": "Piste, sentieri e percorsi pedonali",
    "tipo": "geojson",
    "file": "data/osm_piste_sentieri.geojson",
    "fonti": [
     "OSM"
    ],
    "stato": "verificato",
-   "periodo": "OSM, ottobre 2026",
+   "periodo": "OSM, novembre 2026",
    "visibile": true,
    "interattivo": true,
    "legenda": {
@@ -789,13 +810,18 @@
       0.9
      ],
      [
-      "Sentiero",
+      "Sentiero / mulattiera",
       "#9A938C",
       0.6
+     ],
+     [
+      "Marciapiede, scala, ciclabile",
+      "#A8A29C",
+      0.5
      ]
     ]
    },
-   "nota": "Visibili da scala 1:70.000 circa (zoom 12)."
+   "nota": "Tutte le piste, i sentieri e le mulattiere di OpenStreetMap, anche in pianura. Piste da zoom 12, sentieri da 12,5, marciapiedi, scale e ciclabili da 14."
   },
   {
    "id": "sentieri",

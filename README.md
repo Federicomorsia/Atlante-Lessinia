@@ -49,7 +49,7 @@ Sorgenti: `src/matrice.html` e `src/matrice.js`. Il codice segue la sequenza `bu
 
 Terza pagina, raggiungibile dall'intestazione dell'atlante o dal pulsante *Personalizza ed esporta →*, che apre la stessa inquadratura con gli stessi livelli accesi e lo stesso intervallo di anni.
 
-- **Tutti i livelli mappabili del catalogo** (42), scomposti in 81 elementi dove un livello ha categorie: classi delle coperture OSM, 12 categorie VASA per periodo, tipi di strade e sentieri, categorie di eventi, tipi di ambito.
+- **Tutti i livelli mappabili del catalogo** (42), scomposti in 84 elementi dove un livello ha categorie: classi delle coperture OSM, 12 categorie VASA per periodo, tipi di strade e sentieri, categorie di eventi, tipi di ambito.
 - **Tutte le aree attive**: in cima alla lista, un colore, una tecnica, un'opacità e una fusione da dare in un colpo solo a tutti i poligoni accesi.
 - **Resa per elemento**: poligoni a campitura, tratteggio, puntinato, solo contorno o foto ritagliata; linee con spessore e tratto; punti con forma e dimensione; opacità e fusione (normale, moltiplica, scolora…) per ogni elemento.
 - **Viste salvate**: quante se ne vogliono, ognuna con nome e miniatura; conservano inquadratura, livelli accesi con la loro resa, foglio e opzioni delle superfici. Si aprono (con *Annulla* per tornare indietro), si aggiornano, rinominano, riordinano ed eliminano; *Esporta viste* e *Importa…* le portano in un file `.json` da un browser all'altro.
@@ -58,6 +58,16 @@ Terza pagina, raggiungibile dall'intestazione dell'atlante o dal pulsante *Perso
 - **Esportazione**: un PNG e un TXT con lo stesso nome. Il TXT riporta inquadratura in WGS84, area inquadrata, per ogni elemento visibile resa, superficie in ha e m² con percentuale dell'inquadratura, lunghezze in km, numero di elementi, una tabella separata da tabulazioni e le fonti.
 
 Il disegno è in Web Mercator come l'atlante; superfici e lunghezze sono corrette per la latitudine e calcolate solo dentro l'inquadratura (ritaglio dei poligoni sul rettangolo). Poligoni sovrapposti dello stesso livello, frequenti in OSM, vengono contati più volte. Lo stato della pagina resta nel browser (`localStorage`).
+
+## Rete stradale completa (gruppo 06)
+
+Strade e piste coprono tutta la rete `highway=*` di OpenStreetMap sull'estensione, dalle autostrade alle strade dei paesi, dalle piste forestali ai sentieri, ai marciapiedi e alle scale:
+
+- `osm_viabilita.geojson`: principali (`motorway` … `secondary`), locali (`tertiary`, `unclassified`, `road`), strade dei paesi (`residential`, `living_street`, `pedestrian`), strade di servizio (`service`: accessi, cortili, parcheggi). I raccordi (`*_link`) hanno la classe della strada e `raccordo: 1`.
+- `osm_piste_sentieri.geojson`: piste (`track`), sentieri e mulattiere (`path`, `bridleway`, `via_ferrata`), marciapiedi, scale e ciclabili (`footway`, `steps`, `cycleway`). Non c'è più il taglio sopra i 45,56° di latitudine.
+- Esclusi: aree pedonali disegnate come poligoni, strade in progetto o in costruzione, piattaforme.
+
+Aggiornamento: scarica i quattro quadranti da Overpass in `raw/osm_highway_{a,b,c,d}.json` con `[out:json][timeout:240];way["highway"](S,O,N,E);out tags geom;` (a 45.66–45.84 / 10.80–11.07, b 45.66–45.84 / 11.07–11.34, c 45.48–45.66 / 10.80–11.07, d 45.48–45.66 / 11.07–11.34), poi `python3 build/strade.py`. Lo script usa solo la libreria standard e sostituisce la parte `roads` di `scripts/03_osm.py`.
 
 ## Paesaggio rurale storico · Alti Pascoli (gruppo 07)
 
@@ -68,7 +78,7 @@ Nuovo gruppo di livelli dalla *Valutazione storico ambientale* (VASA, allegato n
 - **Uso del suolo VASA · 1954**: digitalizzato dalla mappa 1954 dell'allegato (la fotointerpretazione del volo GAI non è pubblicata). Nell'atlante si vede un periodo alla volta.
 - **Boschi al 1954 · Regione Veneto**: la fonte citata dalla VASA per i boschi, solo parte veneta.
 - **Pozze d'alpeggio VASA** (attuale e 1954): punti letti dalla mappa, ± 20 m. Le pozze OSM restano nel livello 01.
-- **Ortofoto 2015** (gruppo 01): Regione del Veneto, con la parte trentina dalla Provincia di Trento; spenta all'avvio.
+- **Ortofoto** (gruppo 01): in Veneto l'ortofoto AGEA 2024 a circa 20 cm, caricata dal WMS della Regione (`rv:ortofoto_agea_2024`) alla risoluzione richiesta. Nell'atlante entra dallo zoom 12,5; nel compositore segue l'inquadratura e i dpi dell'esportazione. Il servizio riempie di nero tutto ciò che sta fuori dal Veneto, per questo l'immagine è ritagliata sul confine regionale. Sotto resta l'ortofoto 2015 a circa 10 m (Regione del Veneto e, ad Ala e Avio, Provincia di Trento), che copre il Trentino e fa da riserva se il servizio non risponde. Spenta all'avvio.
 
 Ricostruzione: `python3 build/vasa.py` (richiede `pyproj shapely pillow numpy scipy`) legge `raw/vasa/` e `raw/rv_ortofoto/`, scrive i file in `app/data/` e `data/` e aggiunge le proprie voci a catalogo, fonti e registro. **`build/thematic.py` riscrive `fonti.json` da zero: dopo averlo eseguito, riesegui `build/vasa.py`.** Il metodo di georeferenziazione e digitalizzazione è in `research/vasa_ricostruzione/`.
 

@@ -65,9 +65,9 @@
  {
   "dataset": "Viabilità e piste",
   "stato": "integrato",
-  "formato": "Overpass JSON → GeoJSON",
-  "anno": "OSM, 10/10/2026",
-  "note": "Strade principali, locali, carrarecce e sentieri non segnati."
+  "formato": "Overpass JSON (out geom) → GeoJSON, build/strade.py",
+  "anno": "OSM, 29/11/2026",
+  "note": "Tutta la rete highway=* di OSM: strade principali, locali, dei paesi e di servizio; piste, sentieri, mulattiere, marciapiedi, scale e ciclabili."
  },
  {
   "dataset": "Sentieri escursionistici (incl. CAI 250)",
@@ -187,5 +187,12 @@
   "formato": "WMS → JPEG EPSG:3857",
   "anno": "2015",
   "note": "Circa 10 m di risoluzione a terra sull'intera estensione dell'atlante."
+ },
+ {
+  "dataset": "Ortofoto AGEA 2024 Veneto",
+  "stato": "integrato",
+  "formato": "WMS a richiesta (EPSG:3857, tessere 512–1024 px)",
+  "anno": "2024",
+  "note": "Circa 20 cm a terra; caricata dal servizio regionale. Sotto resta l'ortofoto 2015 a 10 m per il Trentino e come riserva."
  }
 ]

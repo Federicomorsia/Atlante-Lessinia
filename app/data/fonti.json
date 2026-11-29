@@ -463,6 +463,17 @@
   "note": "Fotointerpretazione del volo GAI 1954; classi bosco / non bosco / non classificabile."
  },
  {
+  "id": "VENETO_AGEA2024",
+  "titolo": "Ortofoto AGEA 2024",
+  "autore": "Regione del Veneto (volo AGEA)",
+  "anno": 2024,
+  "tipo": "Servizio WMS (rv:ortofoto_agea_2024)",
+  "url": "https://idt2-geoserver.regione.veneto.it/geoserver/wms",
+  "licenza": "Condizioni del Geoportale della Regione del Veneto per i dati AGEA (da verificare)",
+  "consultato": "2026-11-29",
+  "note": "Risoluzione a terra circa 20 cm, copertura uniforme del Veneto; non copre la parte trentina. Caricata a richiesta, non copiata nell'atlante."
+ },
+ {
   "id": "VENETO_ORTO2015",
   "titolo": "Ortofoto 2015",
   "autore": "Regione del Veneto",

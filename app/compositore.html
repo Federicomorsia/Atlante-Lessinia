@@ -187,6 +187,50 @@ function prep(fc) {
 const file = u => FILES[u] || (FILES[u] = getJSON(u).then(prep).catch(e => { delete FILES[u]; throw e; }));   // a failed load is retried next time
 const IMGS = {};
 const image = u => IMGS[u] || (IMGS[u] = new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ko; im.src = u; }));
+// high-resolution orthophoto: square Web Mercator tiles requested from a WMS (Regione del Veneto, AGEA 2024, ~20 cm), drawn over the local 10 m image.
+// The zoom level follows the pixels per metre of the sheet, so preview and export ask only for the detail they show.
+const WORLD = 2 * Math.PI * R, TPX = 1024, TILES = {};
+let tileWake = 0, tileFail = 0, tileWarned = false;
+function wmsTile(w, z, tx, ty) {
+  const key = `${w.layer}/${z}/${tx}/${ty}`; if (TILES[key]) return TILES[key];
+  const sz = WORLD / 2 ** z, x0 = -WORLD / 2 + tx * sz, y1 = WORLD / 2 - ty * sz;
+  const url = `${w.url}?service=WMS&version=1.3.0&request=GetMap&layers=${encodeURIComponent(w.layer)}&styles=&crs=EPSG:3857&bbox=${x0},${y1 - sz},${x0 + sz},${y1}&width=${TPX}&height=${TPX}&format=image/vnd.jpeg-png&transparent=true`;
+  const t = { img: null, done: false };
+  t.p = new Promise(ok => { const im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async';
+    im.onload = () => { t.img = im; t.done = true; tileFail = 0; ok(t); };
+    im.onerror = () => { t.done = true; delete TILES[key]; if (++tileFail >= 4 && !tileWarned) { tileWarned = true; toast('Ortofoto 2024 non raggiungibile: uso l\'ortofoto 2015 a 10 m'); } ok(t); };
+    im.src = url; });
+  return TILES[key] = t;
+}
+// tiles of zoom z over the local rectangle r = [x0, y0, x1, y1] (y down)
+function tileRange(z, r) {
+  const sz = WORLD / 2 ** z, gx = x => Math.floor((x + X0 + WORLD / 2) / sz), gy = y => Math.floor((WORLD / 2 - (Y0 - y)) / sz);
+  return { sz, tx0: gx(r[0]), tx1: gx(r[2] - 1e-6), ty0: gy(r[1]), ty1: gy(r[3] - 1e-6) };
+}
+const tileLocal = (z, tx, ty) => { const sz = WORLD / 2 ** z; return [-WORLD / 2 + tx * sz - X0, Y0 - (WORLD / 2 - ty * sz)]; };
+async function drawWms(w, ctx2, rect, k, P, clip, wait) {
+  const r = [Math.max(rect[0], clip[0]), Math.max(rect[1], clip[1]), Math.min(rect[2], clip[2]), Math.min(rect[3], clip[3])];
+  if (r[0] >= r[2] || r[1] >= r[3] || tileWarned) return;
+  const z = Math.max(6, Math.min(w.zmax || 17, Math.ceil(Math.log2(WORLD * k / TPX))));
+  const T = tileRange(z, r), n = (T.tx1 - T.tx0 + 1) * (T.ty1 - T.ty0 + 1);
+  if (n > 300) return;
+  // the service fills the area outside Veneto with opaque black: draw only inside the clip polygon
+  ctx2.save();
+  if (w.clip) { const cp = new Path2D(); for (const f of (await file(w.clip.file)).filter(f => f.p.nome === w.clip.nome)) cp.addPath(f.path); ctx2.setTransform(k, 0, 0, k, -rect[0] * k, -rect[1] * k); ctx2.clip(cp, 'evenodd'); ctx2.setTransform(1, 0, 0, 1, 0, 0); }
+  const put = (zz, tx, ty, im) => { const [x, y] = tileLocal(zz, tx, ty), [px, py] = P(x, y), s = WORLD / 2 ** zz * k; ctx2.drawImage(im, px, py, s, s); };
+  if (!wait) for (let zz = Math.max(6, z - 4); zz < z; zz++) {        // coarser tiles already in memory, while the right ones arrive
+    const U = tileRange(zz, r);
+    for (let tx = U.tx0; tx <= U.tx1; tx++) for (let ty = U.ty0; ty <= U.ty1; ty++) { const t = TILES[`${w.layer}/${zz}/${tx}/${ty}`]; if (t?.img) put(zz, tx, ty, t.img); }
+  }
+  const want = [];
+  for (let tx = T.tx0; tx <= T.tx1; tx++) for (let ty = T.ty0; ty <= T.ty1; ty++) want.push([tx, ty, wmsTile(w, z, tx, ty)]);
+  if (wait) await Promise.all(want.map(x => x[2].p));
+  for (const [tx, ty, t] of want) {
+    if (t.img) put(z, tx, ty, t.img);
+    else if (!t.done) t.p.then(() => { clearTimeout(tileWake); tileWake = setTimeout(schedule, 150); });
+  }
+  ctx2.restore();
+}
 // comuni joined with wolf packs (2022) and predations per comune (2022), as in the atlas
 let COMUNI = null;
 async function comuni() {
@@ -212,7 +256,7 @@ const D = [];   // {layer, key, t, geom, src: async()=>features, filter, st, ...
 const add = (layer, key, t, geom, src, filter, st, extra = {}) => D.push(Object.assign({ id: layer + ':' + key, layer, key, t, geom, src, filter, st }, extra));
 const F = u => () => file(u);
 add('rilievo', 'x', 'Rilievo (ombreggiatura)', 'raster', null, null, { alpha: 1, gray: false, blend: 'normal' }, { img: 'data/dem_hillshade_3857.jpg', bounds: DEM.bounds_lonlat });
-add('ortofoto', 'x', 'Ortofoto 2015', 'raster', null, null, { alpha: 1, gray: false, blend: 'normal' }, { img: LYR.ortofoto.file, bounds: ORTO.bounds_lonlat });
+add('ortofoto', 'x', LYR.ortofoto.wms ? 'Ortofoto 2024 · Trentino 2015' : 'Ortofoto 2015', 'raster', null, null, { alpha: 1, gray: false, blend: 'normal' }, { img: LYR.ortofoto.file, bounds: ORTO.bounds_lonlat, wms: LYR.ortofoto.wms });
 add('curve', 'n', 'Curve di livello · 50 m', 'line', F('data/dem_curve_livello_50m.geojson'), f => !f.p.direttrice, line('#A8957C', .12));
 add('curve', 'd', 'Curve direttrici · 250 m', 'line', F('data/dem_curve_livello_50m.geojson'), f => !!f.p.direttrice, line('#A8957C', .25));
 add('boschi', 'x', 'Boschi', 'poly', F('data/osm_boschi.geojson'), null, poly('#B9CDAE', { alpha: .7 }));
@@ -242,9 +286,12 @@ add('fototrappole', 'x', 'Fototrappole del lupo', 'point', F(LYR.fototrappole.fi
 add('conflitti', 'x', 'Eventi di predazione per malga', 'point', F('data/tema_conflitti_malghe.geojson'), null, point('#B4432C', 1, 'cerchio', { alpha: .5, prop: true, labelKey: '_n' }), { anni: f => Object.keys(f.p.serie).filter(y => f.p.serie[y] > 0).map(Number) });
 [[17, '#F2D9CF'], [28, '#E3A994'], [53, '#C9644A']].forEach(([n, c]) => add('pred_comuni', String(n), `Comune con ${n} predazioni (2022)`, 'poly', comuni, f => f.p.pred_2022 === n, poly(c, { alpha: .8 }), { anno: 2022 }));
 add('strade', 'm', 'Strade principali', 'line', F('data/osm_viabilita.geojson'), f => ['motorway', 'trunk', 'primary', 'secondary'].includes(f.p.tipo), line('#8C7F73', .5));
-add('strade', 'l', 'Strade locali', 'line', F('data/osm_viabilita.geojson'), f => ['tertiary', 'unclassified', 'residential'].includes(f.p.tipo), line('#9A938C', .22));
+add('strade', 'l', 'Strade locali', 'line', F('data/osm_viabilita.geojson'), f => ['tertiary', 'unclassified', 'road', 'busway'].includes(f.p.tipo), line('#9A938C', .22));
+add('strade', 'u', 'Strade dei paesi', 'line', F('data/osm_viabilita.geojson'), f => ['residential', 'living_street', 'pedestrian'].includes(f.p.tipo), line('#A8A29C', .16));
+add('strade', 's', 'Strade di servizio (accessi, cortili, parcheggi)', 'line', F('data/osm_viabilita.geojson'), has('tipo', 'service'), line('#B3ADA6', .1));
 add('piste', 't', 'Piste e carrarecce', 'line', F('data/osm_piste_sentieri.geojson'), has('tipo', 'track'), line('#9A938C', .14, { dash: 'tratteggio' }));
-add('piste', 'p', 'Sentieri non segnati', 'line', F('data/osm_piste_sentieri.geojson'), f => f.p.tipo !== 'track', line('#9A938C', .1, { dash: 'punti' }));
+add('piste', 'p', 'Sentieri e mulattiere', 'line', F('data/osm_piste_sentieri.geojson'), f => ['path', 'bridleway', 'via_ferrata'].includes(f.p.tipo), line('#9A938C', .1, { dash: 'punti' }));
+add('piste', 'f', 'Marciapiedi, scale e ciclabili', 'line', F('data/osm_piste_sentieri.geojson'), f => ['footway', 'steps', 'cycleway'].includes(f.p.tipo), line('#B3ADA6', .08, { dash: 'punti' }));
 add('sentieri', '250', 'CAI 250 · Dorsale Alta della Lessinia', 'line', F('data/osm_sentieri.geojson'), has('ref', '250'), line('#C23B22', .45, { dash: 'tratteggio', halo: true }));
 add('sentieri', 'a', 'Altri itinerari segnati', 'line', F('data/osm_sentieri.geojson'), f => f.p.ref !== '250', line('#B0603F', .2, { dash: 'tratteggio' }));
 add('toponimi', 'c', 'Centri abitati', 'point', F('data/osm_toponimi_punti.geojson'), f => ['town', 'village'].includes(f.p.place) && f.p.name, point('#1D2226', .6, 'nessuno', { label: true, labelKey: 'name' }));
@@ -365,7 +412,12 @@ async function render(ctx, Wpx, Hpx, ppm, opt = {}) {
   const off = document.createElement('canvas'); off.width = Wpx; off.height = Hpx; const o = off.getContext('2d');
   const items = visibleItems(), texts = [];
   const compose = (st) => { ctx.save(); ctx.globalAlpha = +st.alpha; ctx.globalCompositeOperation = BLEND[st.blend] || 'source-over'; ctx.drawImage(off, 0, 0); ctx.restore(); o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, Wpx, Hpx); };
-  const drawRaster = async (d, st, ctx2) => { const im = await image(d.img); const a = toL(d.bounds[0], d.bounds[3]), b = toL(d.bounds[2], d.bounds[1]); const [x, y] = P(a[0], a[1]); ctx2.filter = st.gray ? 'grayscale(1)' : 'none'; ctx2.drawImage(im, x, y, (b[0] - a[0]) * k, (b[1] - a[1]) * k); ctx2.filter = 'none'; };
+  const drawRaster = async (d, st, ctx2) => {
+    const im = await image(d.img); const a = toL(d.bounds[0], d.bounds[3]), b = toL(d.bounds[2], d.bounds[1]); const [x, y] = P(a[0], a[1]);
+    ctx2.filter = st.gray ? 'grayscale(1)' : 'none'; ctx2.drawImage(im, x, y, (b[0] - a[0]) * k, (b[1] - a[1]) * k);
+    if (d.wms) await drawWms(d.wms, ctx2, rect, k, P, [a[0], a[1], b[0], b[1]], !!opt.wait);
+    ctx2.filter = 'none';
+  };
   const inView = f => f.b[2] >= rect[0] && f.b[0] <= rect[2] && f.b[3] >= rect[1] && f.b[1] <= rect[3];
   // stages: rasters → polygon fills → polygon strokes and lines → points → text
   for (const stage of ['raster', 'fill', 'stroke', 'point']) {
@@ -748,6 +800,7 @@ function txt(ST, name) {
   L.push('', 'NOTE');
   L.push('- Poligoni sovrapposti dello stesso livello (frequenti in OpenStreetMap) sono contati più volte: le somme tra livelli diversi non vanno sommate tra loro.');
   L.push('- Uso del suolo VASA: in Veneto Carta della Copertura del Suolo 2012 riclassificata; ad Ala e Avio e per il 1954 i poligoni sono digitalizzati dalle mappe dell\'allegato (confini a circa 15–20 m).');
+  if (ST.rows.some(x => x.d.wms)) { const kx = Math.round(W * S.dpi / 25.4) / (r[2] - r[0]), z = Math.max(6, Math.min(ITEM['ortofoto:x'].wms.zmax || 17, Math.ceil(Math.log2(WORLD * kx / TPX)))); L.push(`- Ortofoto: in Veneto AGEA 2024 (Regione del Veneto, WMS ${ITEM['ortofoto:x'].wms.layer}, circa 20 cm a terra) richiesta a ${nf(WORLD / 2 ** z / TPX * cosAt((r[1] + r[3]) / 2), 2)} m per pixel; ad Ala e Avio ortofoto 2015 a circa 10 m.`); }
   L.push('- Le superfici delle tessere scritte sull\'immagine si riferiscono all\'intera tessera, anche se l\'inquadratura la taglia.', '');
   L.push('FONTI');
   for (const id of used) { const f = FON[id]; if (f) L.push(`- ${f.autore}${f.anno ? ' (' + f.anno + ')' : ''}, ${f.titolo}. Licenza: ${f.licenza}.${f.url ? ' ' + f.url : ''}`); }
@@ -760,7 +813,7 @@ async function exportAll(withPng) {
     const ST = await stats(), name = `lessinia_composizione_${stamp()}`;
     if (withPng) {
       const { W, H } = frameDims(), ppm = S.dpi / 25.4, c = document.createElement('canvas'); c.width = Math.round(W * ppm); c.height = Math.round(H * ppm);
-      await render(c.getContext('2d'), c.width, c.height, ppm, { stats: ST });
+      await render(c.getContext('2d'), c.width, c.height, ppm, { stats: ST, wait: true });
       const blob = await new Promise(r => c.toBlob(r, 'image/png'));
       if (!await deliver(name + '.png', blob)) return;
       await new Promise(r => setTimeout(r, 400));

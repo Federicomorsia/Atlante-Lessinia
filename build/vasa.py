@@ -102,10 +102,12 @@ VCOL = [['Prati e pascoli', '#4FB848'], ['Zone boscate', '#F5822A'], ['Aree a ve
         ['Zone estrattive, cantieri, discariche e terreni artefatti e abbandonati', '#5D61AC']]
 NEW_GROUP = {'id': '07', 'titolo': 'Paesaggio rurale storico · Alti Pascoli (VASA)'}
 NEW_LAYERS = [
-    {'id': 'ortofoto', 'gruppo': '01', 'dopo': 'rilievo', 'titolo': 'Ortofoto 2015', 'tipo': 'raster', 'file': 'data/ortofoto_2015_3857.jpg',
-     'fonti': ['VENETO_ORTO2015', 'PAT_ORTO2015'], 'stato': 'verificato', 'periodo': '2015', 'visibile': False,
-     'nota': 'Veneto e Trentino uniti e ricampionati a circa 10 m; tono della parte trentina adattato.',
-     'legenda': {'forma': 'raster', 'testo': 'Regione del Veneto e Provincia di Trento, 2015'}},
+    {'id': 'ortofoto', 'gruppo': '01', 'dopo': 'rilievo', 'titolo': 'Ortofoto', 'tipo': 'raster', 'file': 'data/ortofoto_2015_3857.jpg',
+     'fonti': ['VENETO_AGEA2024', 'VENETO_ORTO2015', 'PAT_ORTO2015'], 'stato': 'verificato', 'periodo': '2024 (Veneto) · 2015 (Trentino)', 'visibile': False,
+     'wms': {'url': 'https://idt2-geoserver.regione.veneto.it/geoserver/wms', 'layer': 'rv:ortofoto_agea_2024', 'zmax': 17,
+             'clip': {'file': 'data/confini_regioni.geojson', 'nome': 'Veneto'}},  # il servizio riempie di nero fuori dal Veneto
+     'nota': "In Veneto ortofoto AGEA 2024 a 20 cm, caricata dal servizio WMS regionale alla risoluzione dell'inquadratura. Ad Ala e Avio, e se il servizio non risponde, ortofoto 2015 di Veneto e Trentino ricampionata a circa 10 m.",
+     'legenda': {'forma': 'raster', 'testo': 'Regione del Veneto (AGEA 2024, 20 cm) · Provincia di Trento 2015'}},
     {'id': 'vasa_perimetro', 'gruppo': '07', 'titolo': 'Perimetro degli Alti Pascoli', 'tipo': 'geojson', 'file': 'data/vasa_perimetro.geojson',
      'fonti': ['VASA2020', 'VENETO_CCS2012'], 'stato': 'interpretazione', 'periodo': 'Registro 2020', 'visibile': True, 'interattivo': True,
      'nota': 'Ricavato dalla mappa VASA: 10.394 ha contro i 10.377 dichiarati.',
@@ -143,6 +145,7 @@ NEW_FONTI = [
     {'id': 'VENETO_FORESTE1954', 'titolo': 'Boschi al 1954 (L\'evoluzione dei boschi veneti)', 'autore': 'Regione del Veneto', 'anno': 2011,
      'tipo': 'Dataset ufficiale (WFS rv:c0605091_foreste1954)', 'url': 'https://idt2.regione.veneto.it/', 'licenza': 'IODL 2.0', 'consultato': '2026-11-26',
      'note': 'Fotointerpretazione del volo GAI 1954; classi bosco / non bosco / non classificabile.'},
+    {'id': 'VENETO_AGEA2024', 'titolo': 'Ortofoto AGEA 2024', 'autore': 'Regione del Veneto (volo AGEA)', 'anno': 2024, 'tipo': 'Servizio WMS (rv:ortofoto_agea_2024)', 'url': 'https://idt2-geoserver.regione.veneto.it/geoserver/wms', 'licenza': 'Condizioni del Geoportale della Regione del Veneto per i dati AGEA (da verificare)', 'consultato': '2026-11-29', 'note': "Risoluzione a terra circa 20 cm, copertura uniforme del Veneto; non copre la parte trentina. Caricata a richiesta, non copiata nell'atlante."},
     {'id': 'VENETO_ORTO2015', 'titolo': 'Ortofoto 2015', 'autore': 'Regione del Veneto', 'anno': 2015, 'tipo': 'Servizio WMS (rv:OrthoPhoto_2015_pyramid)',
      'url': 'https://idt2.regione.veneto.it/', 'licenza': 'IODL 2.0', 'consultato': '2026-11-26', 'note': 'Ricampionata in EPSG:3857 a circa 10 m.'},
     {'id': 'PAT_ORTO2015', 'titolo': 'Ortofoto digitale 2015', 'autore': 'Provincia autonoma di Trento', 'anno': 2015, 'tipo': 'Servizio WMS (ecw-rgb-2015)',
@@ -156,6 +159,7 @@ NEW_REG = [
      'anno': '2020', 'note': 'Perimetro ufficiale non scaricabile; ricostruito con scarto dello 0,16% sulla superficie dichiarata.'},
     {'dataset': 'Ortofoto 2015 Veneto + Trentino', 'stato': 'integrato', 'formato': 'WMS → JPEG EPSG:3857', 'anno': '2015',
      'note': 'Circa 10 m di risoluzione a terra sull\'intera estensione dell\'atlante.'},
+    {'dataset': 'Ortofoto AGEA 2024 Veneto', 'stato': 'integrato', 'formato': 'WMS a richiesta (EPSG:3857, tessere 512–1024 px)', 'anno': '2024', 'note': "Circa 20 cm a terra; caricata dal servizio regionale. Sotto resta l'ortofoto 2015 a 10 m per il Trentino e come riserva."},
 ]
 cat_p = ROOT / 'app/data/catalogo.json'
 cat = json.load(open(cat_p))

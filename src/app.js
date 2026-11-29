@@ -45,7 +45,7 @@ map.touchZoomRotate.disableRotation();
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: 'metric' }), 'bottom-left');
 map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution:
-  'Confini © ISTAT 2026 · Aree protette © EEA 2024 · DTM TINITALY 1.1 © INGV (CC BY 4.0) · © OpenStreetMap contributors (ODbL) · Uso del suolo e ortofoto © Regione del Veneto (IODL 2.0) · Ortofoto © PAT' }), 'bottom-right');
+  'Confini © ISTAT 2026 · Aree protette © EEA 2024 · DTM TINITALY 1.1 © INGV (CC BY 4.0) · © OpenStreetMap contributors (ODbL) · Uso del suolo © Regione del Veneto (IODL 2.0) · Ortofoto 2024 © Regione del Veneto / AGEA · Ortofoto 2015 © Regione del Veneto, PAT' }), 'bottom-right');
 await new Promise(r => map.once('load', r));
 
 // hatch patterns for Natura 2000
@@ -86,6 +86,42 @@ L('rilievo', { id: 'rilievo', type: 'raster', source: 'rilievo', paint: { 'raste
 const orto = await getJSON('data/ortofoto_meta.json');
 map.addSource('ortofoto', { type: 'image', url: LYR.ortofoto.file, coordinates: orto.coordinates });
 L('ortofoto', { id: 'ortofoto', type: 'raster', source: 'ortofoto', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } });
+// Veneto AGEA 2024 at ~20 cm from the regional WMS, over the local 10 m image (which stays for Trentino and as fallback) once the 10 m pixels show.
+// Tiles go through the agea:// protocol: the service fills the area outside Veneto with opaque black, so tiles across the border are clipped to Veneto.
+if (LYR.ortofoto.wms) {
+  const w = LYR.ortofoto.wms, WORLD = 2 * Math.PI * 6378137, TS = 512;
+  const merc = ([lon, lat]) => [6378137 * lon * Math.PI / 180, 6378137 * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))];
+  let rings = [];
+  if (w.clip) {
+    const g = await getJSON(w.clip.file);
+    for (const f of g.features.filter(f => f.properties.nome === w.clip.nome)) {
+      const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+      for (const p of polys) for (const r of p) { const m = r.map(merc); const xs = m.map(c => c[0]), ys = m.map(c => c[1]); rings.push({ m, b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }); }
+    }
+  }
+  const inside = (x, y) => { let c = false; for (const { m } of rings) for (let i = 0, j = m.length - 1; i < m.length; j = i++) { const [x1, y1] = m[i], [x2, y2] = m[j]; if ((y1 > y) !== (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1) c = !c; } return c; };
+  let empty = null;
+  maplibregl.addProtocol('agea', async (params, ac) => {
+    const [z, tx, ty] = params.url.slice(7).split('/').map(Number), s = WORLD / 2 ** z, x0 = -WORLD / 2 + tx * s, y1 = WORLD / 2 - ty * s, y0 = y1 - s, x1 = x0 + s;
+    const near = rings.filter(r => r.b[0] < x1 && r.b[2] > x0 && r.b[1] < y1 && r.b[3] > y0);
+    const edge = near.some(r => r.m.some(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1));
+    const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1], [(x0 + x1) / 2, (y0 + y1) / 2]].map(([x, y]) => inside(x, y));
+    if (rings.length && !edge && corners.every(v => !v)) {   // wholly outside Veneto: nothing to ask the server
+      if (!empty) { const c = new OffscreenCanvas(1, 1); empty = await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer(); }
+      return { data: empty.slice(0) };
+    }
+    const r = await fetch(`${w.url}?service=WMS&version=1.3.0&request=GetMap&layers=${encodeURIComponent(w.layer)}&styles=&crs=EPSG:3857&bbox=${x0},${y0},${x1},${y1}&width=${TS}&height=${TS}&format=image/vnd.jpeg-png&transparent=true`, { signal: ac.signal });
+    if (!r.ok) throw new Error('ortofoto ' + r.status);
+    const buf = await r.arrayBuffer();
+    if (!rings.length || (!edge && corners.every(Boolean))) return { data: buf };
+    const c = new OffscreenCanvas(TS, TS), x = c.getContext('2d'), k = TS / s;
+    x.beginPath(); for (const { m } of near) { m.forEach(([X, Y], i) => x[i ? 'lineTo' : 'moveTo']((X - x0) * k, (y1 - Y) * k)); x.closePath(); }
+    x.clip('evenodd'); x.drawImage(await createImageBitmap(new Blob([buf])), 0, 0);
+    return { data: await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer() };
+  });
+  map.addSource('ortofoto_hd', { type: 'raster', tileSize: TS, minzoom: 12, maxzoom: w.zmax || 17, bounds: orto.bounds_lonlat, tiles: ['agea://{z}/{x}/{y}'] });
+  L('ortofoto', { id: 'ortofoto_hd', type: 'raster', source: 'ortofoto_hd', minzoom: 12.5, paint: { 'raster-opacity': 1, 'raster-fade-duration': 150, 'raster-resampling': 'linear' } });
+}
 
 // ---- 01 coperture
 addGeo('aperto', await src('data/osm_copertura_aperta.geojson'));
@@ -162,16 +198,28 @@ inter('sorgenti', 'sorgenti');
 
 // ---- 06 viabilità e sentieri
 addGeo('strade', await src('data/osm_viabilita.geojson'));
-const MAJOR = ['motorway', 'trunk', 'primary', 'secondary'];
+const MAJOR = ['motorway', 'trunk', 'primary', 'secondary'], LOCAL = ['tertiary', 'unclassified', 'road', 'busway'],
+  URBAN = ['residential', 'living_street', 'pedestrian'], FOOT = ['footway', 'steps', 'cycleway'];
 addGeo('piste', await src('data/osm_piste_sentieri.geojson'));
 L('piste', { id: 'piste_track', type: 'line', source: 'piste', minzoom: 12, filter: ['==', ['get', 'tipo'], 'track'],
   paint: { 'line-color': '#9A938C', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, .5, 16, 1.3], 'line-dasharray': [3, 1.5], 'line-opacity': .85 } });
-L('piste', { id: 'piste_path', type: 'line', source: 'piste', minzoom: 12.5, filter: ['!=', ['get', 'tipo'], 'track'],
+L('piste', { id: 'piste_path', type: 'line', source: 'piste', minzoom: 12.5, filter: ['in', ['get', 'tipo'], ['literal', ['path', 'bridleway', 'via_ferrata']]],
   paint: { 'line-color': '#9A938C', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, .35, 16, .9], 'line-dasharray': [1, 1.5], 'line-opacity': .85 } });
 inter('piste', 'piste_track'); inter('piste', 'piste_path');
-L('strade', { id: 'strade_loc_c', type: 'line', source: 'strade', minzoom: 11, filter: ['in', ['get', 'tipo'], ['literal', ['tertiary', 'unclassified', 'residential']]],
+// footways, steps and cycleways; service roads; village streets: the whole OSM network, each class from the zoom where it reads
+L('piste', { id: 'piste_foot', type: 'line', source: 'piste', minzoom: 14, filter: ['in', ['get', 'tipo'], ['literal', FOOT]],
+  paint: { 'line-color': '#A8A29C', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, .4, 17, 1.1], 'line-dasharray': [1, 1.2], 'line-opacity': .9 } });
+inter('piste', 'piste_foot');
+L('strade', { id: 'strade_srv', type: 'line', source: 'strade', minzoom: 13.5, filter: ['==', ['get', 'tipo'], 'service'],
+  paint: { 'line-color': '#B3ADA6', 'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, .5, 17, 2.2] } });
+L('strade', { id: 'strade_urb_c', type: 'line', source: 'strade', minzoom: 12.5, filter: ['in', ['get', 'tipo'], ['literal', URBAN]],
+  paint: { 'line-color': '#A8A29C', 'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, .7, 17, 4.5] } });
+L('strade', { id: 'strade_urb', type: 'line', source: 'strade', minzoom: 14, filter: ['in', ['get', 'tipo'], ['literal', URBAN]],
+  paint: { 'line-color': ['match', ['get', 'tipo'], 'pedestrian', '#EFE9DF', '#FFFFFF'], 'line-width': ['interpolate', ['linear'], ['zoom'], 14, .6, 17, 3] } });
+inter('strade', 'strade_srv'); inter('strade', 'strade_urb_c');
+L('strade', { id: 'strade_loc_c', type: 'line', source: 'strade', minzoom: 11, filter: ['in', ['get', 'tipo'], ['literal', LOCAL]],
   paint: { 'line-color': '#9A938C', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 4.5] } });
-L('strade', { id: 'strade_loc', type: 'line', source: 'strade', minzoom: 11, filter: ['in', ['get', 'tipo'], ['literal', ['tertiary', 'unclassified', 'residential']]],
+L('strade', { id: 'strade_loc', type: 'line', source: 'strade', minzoom: 11, filter: ['in', ['get', 'tipo'], ['literal', LOCAL]],
   paint: { 'line-color': '#FFFFFF', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, .4, 16, 3] } });
 L('strade', { id: 'strade_mag_c', type: 'line', source: 'strade', filter: ['in', ['get', 'tipo'], ['literal', MAJOR]],
   paint: { 'line-color': '#8C7F73', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.4, 16, 7] } });
@@ -641,6 +689,13 @@ function renderSources() {
 // ---------------------------------------------------------------- card
 function srcList(ids) { return `<ol class="fonti">${[...new Set(ids)].map(id => { const f = FON[id]; return f ? `<li>${esc(f.autore)}${f.anno ? ' (' + f.anno + ')' : ''}, <i>${esc(f.titolo)}</i>.${f.url ? ` <a href="${esc(f.url)}" target="_blank" rel="noopener">Fonte</a>` : ''}</li>` : `<li>${esc(id)}</li>`; }).join('')}</ol>`; }
 function coord(f) { const c = f.geometry.type === 'Point' ? f.geometry.coordinates : null; return c ? `${c[1].toFixed(5)} N, ${c[0].toFixed(5)} E` : null; }
+const STRADA_IT = { motorway: 'autostrada', trunk: 'superstrada', primary: 'strada statale / principale', secondary: 'strada provinciale / secondaria', tertiary: 'strada di collegamento',
+  unclassified: 'strada locale', road: 'strada (classe non indicata)', busway: 'corsia riservata ai bus', residential: 'strada residenziale', living_street: 'zona residenziale',
+  pedestrian: 'strada pedonale', service: 'strada di servizio', track: 'pista / carrareccia', path: 'sentiero', bridleway: 'mulattiera', via_ferrata: 'via ferrata',
+  footway: 'marciapiede / percorso pedonale', steps: 'scalinata', cycleway: 'pista ciclabile' };
+const FONDO_IT = { asphalt: 'asfalto', paved: 'pavimentato', unpaved: 'sterrato', gravel: 'ghiaia', fine_gravel: 'ghiaino', compacted: 'terra battuta', ground: 'terra', dirt: 'terra',
+  grass: 'erba', rock: 'roccia', paving_stones: 'lastricato', sett: 'porfido / cubetti', concrete: 'cemento', pebblestone: 'ciottoli', wood: 'legno' };
+const SERV_IT = { driveway: 'accesso privato', parking_aisle: 'corsia di parcheggio', alley: 'vicolo', drive_through: 'drive-through', emergency_access: 'accesso di emergenza' };
 function osmLink(id) { return id ? `<a href="https://www.openstreetmap.org/${esc(id)}" target="_blank" rel="noopener">${esc(id)}</a>` : '—'; }
 function dl(pairs) { return '<dl>' + pairs.filter(p => p[1] != null && p[1] !== '').map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') + '</dl>'; }
 function dist(a, b) { const dx = (a[0] - b[0]) * 78700, dy = (a[1] - b[1]) * 111200; return Math.hypot(dx, dy); }
@@ -775,6 +830,12 @@ function showCard(cat, f) {
     title = 'Pozza d\'alpeggio'; body = dl([['Periodo', esc(p.periodo)], ['Coordinate', coord(f)]]) + `<p class="note">Posizione letta dai puntini della mappa VASA, precisione circa 20 m. La VASA indica per le pozze una superficie complessiva, non quella delle singole pozze.</p>`;
   } else if (cat === 'aperto') {
     title = p.classe; body = `<p>Copertura del suolo OSM. Le praterie d'altopiano sono in gran parte pascoli d'alpeggio, ma il poligono non corrisponde alla superficie assegnata a una specifica malga.</p>`;
+  } else if (cat === 'strade' || cat === 'piste') {
+    const t = STRADA_IT[p.tipo] || p.tipo;
+    title = p.nome || p.ref || t;
+    body = dl([['Tipo', esc(t) + (p.raccordo ? ' (raccordo)' : '')], ['Numero', esc(p.ref || '')], ['Fondo', esc(FONDO_IT[p.superficie] || p.superficie || '')],
+      ['Classe pista', p.tracktype ? esc(p.tracktype.replace('grade', 'grado ')) + ' (1 compatta … 5 erbosa)' : null], ['Difficoltà', esc(p.sac_scale || '')],
+      ['Servizio', esc(SERV_IT[p.servizio] || p.servizio || '')], ['Accesso', esc(p.accesso || '')], ['Oggetto OSM', osmLink(p.osm_id)]]);
   } else {
     title = p.nome || p.name || p.tipo || l.titolo;
     body = dl([['Tipo', esc(p.tipo || p.place || p.natural || p.tourism || '')], ['Quota', p.ele ? esc(p.ele) + ' m' : null], ['Coordinate', coord(f)], ['Oggetto OSM', osmLink(p.osm_id)]]);
