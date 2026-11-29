@@ -470,22 +470,85 @@ let openEd = null;
 function refreshSwatches() {   // redraw the little swatches without rebuilding the list (keeps the colour picker open)
   document.querySelectorAll('#layers canvas[data-id]').forEach(c => { const d = ITEM[c.dataset.id], x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); swatchDraw(x, d, S.items[d.id], 3, 4, 20); });
 }
+// ---------------------------------------------------------------- edit many elements at once
+// A selection (quick picks or ticks in the list) and one set of controls: each control touches only what makes sense for each element.
+const SEL = new Set(); let selMode = false, CLIP = null;
+const PALETTES = {
+  contrasto: ['Contrasto', ['#E3231B', '#2F56C6', '#F2A900', '#1E8A3C', '#8E44AD', '#E67E22', '#16A2B8', '#C2185B', '#6D4C41', '#455A64', '#7CB342', '#5C6BC0']],
+  terra: ['Terre', ['#7E8A2E', '#C49A3A', '#A0522D', '#5B7F5B', '#D8C48E', '#8C6D46', '#4F6B3A', '#B8860B', '#9C7A54', '#6B5B3E', '#A9B06A', '#C9A27E']],
+  tenui: ['Tenui', ['#E9B8A8', '#A9C4E2', '#F1DA9B', '#B6D7A8', '#CDB4DB', '#F4C99B', '#A8DADC', '#E7B7C8', '#D7C4B0', '#C2CCD3']],
+  grigi: ['Grigi', ['#1D2226', '#3A4045', '#5A6166', '#7C858B', '#9AA2A7', '#B8BEC2', '#D0D4D6', '#E4E6E7']]
+};
+function hexHsl(hx) { const n = parseInt(hx.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, dd = mx - mn;
+  const s = dd ? dd / (1 - Math.abs(2 * l - 1)) : 0, hh = !dd ? 0 : mx === r ? ((g - b) / dd + 6) % 6 : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4; return [hh * 60, s, l]; }
+function hslHex(hh, s, l) { const f = n => { const k = (n + hh / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); }
+const ramp = (base, n) => { const [hh, s] = hexHsl(base); return Array.from({ length: n }, (_, i) => hslHex(hh, Math.max(.25, s), n < 2 ? .5 : .78 - .53 * i / (n - 1))); };
+const selItems = () => D.filter(d => SEL.has(d.id));
+function setColor(d, st, v) { if (d.geom === 'poly' && st.mode === 'contorno') st.sc = v; else if (d.geom !== 'raster') st.color = v; }
+function quickPick(k) {
+  SEL.clear();
+  D.filter(d => S.items[d.id].on && (k === 'on' || (k === 'poly' && d.geom === 'poly') || (k === 'line' && d.geom === 'line') || (k === 'point' && d.geom === 'point'))).forEach(d => SEL.add(d.id));
+  buildLayers(); if (k !== 'none' && !SEL.size) toast('Nessun elemento acceso di questo tipo');
+}
+function bulkPanel() {
+  const sel = selItems(), n = sel.length, kinds = new Set(sel.map(d => d.geom)), first = sel[0] && S.items[sel[0].id];
+  const each = (fn, geoms) => sel.forEach(d => { if (!geoms || geoms.includes(d.geom)) fn(S.items[d.id], d); });
+  const p = h('div', { class: 'ed bulk' });
+  p.append(h('div', { class: 'sub', style: 'margin-top:0' }, n ? `Modifica insieme · ${n} ${n === 1 ? 'elemento' : 'elementi'}` : 'Modifica insieme · nessuna selezione'));
+  const chip = (t, k, title) => h('button', { class: 'btn chip', type: 'button', title, onclick: () => quickPick(k) }, t);
+  p.append(h('div', { class: 'chips', style: 'margin:4px 0 6px' }, chip('Accesi', 'on', 'Tutti gli elementi accesi'), chip('Aree', 'poly', 'Le aree accese'), chip('Linee', 'line', 'Le linee accese'), chip('Punti', 'point', 'I punti accesi'),
+    h('button', { class: 'btn chip' + (selMode ? ' on' : ''), type: 'button', 'aria-pressed': String(selMode), title: 'Mostra una casella di selezione accanto a ogni elemento della lista', onclick: () => { selMode = !selMode; buildLayers(); } }, selMode ? 'Fine scelta' : 'Scegli dalla lista'),
+    n ? chip('Nessuno', 'none', 'Svuota la selezione') : ''));
+  if (!n) { p.append(h('p', { class: 'note' }, 'Seleziona gli elementi con i pulsanti qui sopra o con «Scegli dalla lista» (anche un gruppo intero), poi cambia colore, palette, opacità e stile di tutti insieme.')); return p; }
+  if (kinds.size === 1 && kinds.has('raster')) { /* only images: colour makes no sense */ }
+  else {
+    const c0 = first.mode === 'contorno' ? first.sc : first.color || '#1D2226';
+    p.append(row('Colore', h('div', { class: 'row2', style: 'flex-wrap:nowrap' }, col('b-c', c0, live(v => { each((st, d) => setColor(d, st, v)); refreshSwatches(); })), h('span', { class: 'note', style: 'margin:0' }, 'uguale per tutti'))));
+    const pals = h('div', { class: 'pals' });
+    const applyPal = (cols, name) => set(() => { let i = 0; each((st, d) => { if (d.geom !== 'raster') setColor(d, st, cols[i++ % cols.length]); }); }, true) || toast('Palette ' + name);
+    for (const [k, [t, cols]] of Object.entries(PALETTES)) pals.append(h('button', { class: 'pal', type: 'button', title: `Palette ${t}: un colore diverso a ogni elemento, nell'ordine della lista`, onclick: () => applyPal(cols, t) }, ...cols.slice(0, 6).map(c => h('i', { style: 'background:' + c })), h('span', {}, t)));
+    const nb = sel.filter(d => d.geom !== 'raster').length;
+    pals.append(h('button', { class: 'pal', type: 'button', title: 'Sfumature del colore scelto qui sopra, dal più chiaro al più scuro', onclick: () => applyPal(ramp($('#b-c').value, nb), 'sfumata') }, ...ramp(c0, 6).map(c => h('i', { style: 'background:' + c })), h('span', {}, 'Sfumature')));
+    p.append(row('Palette', pals));
+  }
+  p.append(row('Opacità', rng('b-a', .05, 1, .05, first.alpha ?? 1, live(v => each(st => st.alpha = v)))));
+  if (sel.some(d => d.geom !== 'point')) p.append(row('Fusione', sel_('b-b', BLENDS, v => each(st => st.blend = v, ['poly', 'line', 'raster']))));
+  if (kinds.has('poly')) {
+    p.append(h('div', { class: 'sub' }, 'Aree'), row('Tecnica', sel_('b-m', MODES.filter(m => m[0] !== 'foto'), v => each(st => { st.mode = v; if (v === 'contorno') st.stroke = true; }, ['poly']), true)),
+      row('Bordo', sel_('b-s', [['si', 'sì'], ['no', 'no']], v => each(st => st.stroke = v === 'si', ['poly']), true)));
+    const fp = S.items[sel.find(d => d.geom === 'poly').id];
+    p.append(row('Colore bordo', col('b-sc', fp.sc, live(v => { each(st => st.sc = v, ['poly']); refreshSwatches(); }))), row('Bordo mm', rng('b-sw', .03, 1.2, .01, fp.sw, live(v => each(st => st.sw = v, ['poly'])))));
+  }
+  if (kinds.has('line')) {
+    const fl = S.items[sel.find(d => d.geom === 'line').id];
+    p.append(h('div', { class: 'sub' }, 'Linee'), row('Spessore mm', rng('b-w', .03, 2, .01, fl.w, live(v => { each(st => st.w = v, ['line']); refreshSwatches(); }))),
+      row('Tratto', sel_('b-d', Object.keys(DASH).map(k => [k, k]), v => each(st => st.dash = v, ['line']), true)),
+      h('div', { class: 'row2', style: 'margin:4px 0' }, h('button', { class: 'btn', type: 'button', title: 'Moltiplica lo spessore di ogni linea, mantenendo le differenze', onclick: () => set(() => each(st => st.w = Math.min(2, +(st.w * 1.25).toFixed(3)), ['line']), true) }, 'Più spesse'),
+        h('button', { class: 'btn', type: 'button', onclick: () => set(() => each(st => st.w = Math.max(.03, +(st.w / 1.25).toFixed(3)), ['line']), true) }, 'Più sottili')));
+  }
+  if (kinds.has('point')) {
+    const fpt = S.items[sel.find(d => d.geom === 'point').id];
+    p.append(h('div', { class: 'sub' }, 'Punti'), row('Forma', sel_('b-sh', SHAPES, v => each(st => st.shape = v, ['point']), true)),
+      row('Dimensione mm', rng('b-z', .3, 6, .05, fpt.size, live(v => { each(st => st.size = v, ['point']); refreshSwatches(); }))));
+  }
+  const acts = h('div', { class: 'row2', style: 'margin-top:8px' });
+  if (CLIP) acts.append(h('button', { class: 'btn', type: 'button', title: 'Stesso tipo di disegno: tutto lo stile. Tipo diverso: colore, opacità e fusione.', onclick: () => set(() => each((st, d) => {
+    if (d.geom === CLIP.geom) { for (const k of Object.keys(CLIP.st)) if (k !== 'on' && k in d.st) st[k] = clone(CLIP.st[k]); }
+    else { const c = CLIP.geom === 'poly' && CLIP.st.mode === 'contorno' ? CLIP.st.sc : CLIP.st.color; if (c) setColor(d, st, c); if (CLIP.st.alpha != null) st.alpha = CLIP.st.alpha; if (CLIP.st.blend && d.geom !== 'point') st.blend = CLIP.st.blend; }
+  }), true) }, `Incolla stile di «${CLIP.t}»`));
+  acts.append(h('button', { class: 'btn', type: 'button', onclick: () => set(() => each((st, d) => { const on = st.on; Object.assign(st, clone(d.st), { on }); }), true) }, 'Stile originale'),
+    h('button', { class: 'btn', type: 'button', onclick: () => set(() => each(st => st.on = true), true) }, 'Accendi'),
+    h('button', { class: 'btn', type: 'button', onclick: () => set(() => each(st => st.on = false), true) }, 'Spegni'));
+  p.append(acts);
+  p.append(h('p', { class: 'note' }, 'Ogni comando cambia solo gli elementi a cui si applica. Annulla torna indietro di un passo. Per un elemento solo clicca il suo campione nella lista; «Copia stile» lì e «Incolla stile» qui lo estendono alla selezione.'));
+  return p;
+}
+// select with a "leave as is" first option: applies on change and resets
+const sel_ = (id, opts, on, rebuild = false) => sel(id, [['', '— lascia com\'è —'], ...opts], '', v => { if (v) set(() => on(v), rebuild); if (!rebuild) $('#' + id).value = ''; });
+
 function buildLayers() {
   const host = $('#layers'), q = norm($('#lq').value.trim()); host.innerHTML = '';
-  // one control for every active area: colour, technique, opacity and blend at once
-  const act = D.filter(d => d.geom === 'poly' && S.items[d.id].on), first = act[0] && S.items[act[0].id];
-  const bulk = h('div', { class: 'ed', style: 'margin:10px 0 8px;border-left-color:var(--accent)' },
-    h('div', { class: 'sub', style: 'margin-top:0' }, act.length ? `Tutte le aree attive · ${act.length}` : 'Tutte le aree attive · nessuna accesa'));
-  if (act.length) {
-    const each = fn => act.forEach(d => fn(S.items[d.id]));
-    bulk.append(
-      row('Colore', h('div', { class: 'row2', style: 'flex-wrap:nowrap' }, col('b-c', first.mode === 'contorno' ? first.sc : first.color, live(v => { each(st => { if (st.mode === 'contorno') st.sc = v; else st.color = v; }); refreshSwatches(); })), h('span', { class: 'note', style: 'margin:0' }, 'stesso colore a tutte'))),
-      row('Tecnica', sel('b-m', [['', '— lascia com\'è —'], ...MODES], '', v => { if (v) set(() => each(st => { st.mode = v; if (v === 'contorno') st.stroke = true; }), true); })),
-      row('Opacità', rng('b-a', .05, 1, .05, first.alpha, live(v => each(st => st.alpha = v)))),
-      row('Fusione', sel('b-b', [['', '— lascia com\'è —'], ...BLENDS], '', v => { if (v) set(() => each(st => st.blend = v), true); })));
-  }
-  bulk.append(h('p', { class: 'note' }, 'Per cambiare un\'area sola clicca il suo campione di colore nella lista.'));
-  host.append(bulk);
+  host.append(bulkPanel());
   const groups = [...CAT.gruppi.map(g => g.id), 'L'];
   let total = 0;
   for (const gid of groups) {
@@ -494,14 +557,18 @@ function buildLayers() {
     if (!items.length) continue; total += items.length;
     const nOn = items.filter(d => S.items[d.id].on).length;
     const det = h('details', { class: 'grp' }); det.open = !!q || nOn > 0 || gid === '07';
-    det.append(h('summary', {}, h('span', {}, h('span', { class: 'n' }, gid), GRP[gid]?.titolo || ''), h('span', { class: 'c' }, `${nOn}/${items.length}`)));
+    const allSel = items.every(d => SEL.has(d.id));
+    det.append(h('summary', {}, h('span', {}, h('span', { class: 'n' }, gid), GRP[gid]?.titolo || ''),
+      h('span', { class: 'c' }, selMode ? h('button', { class: 'selgrp', type: 'button', title: allSel ? 'Togli il gruppo dalla selezione' : 'Seleziona tutto il gruppo',
+        onclick: e => { e.preventDefault(); e.stopPropagation(); items.forEach(d => allSel ? SEL.delete(d.id) : SEL.add(d.id)); buildLayers(); } }, allSel ? '− gruppo' : '+ gruppo') : '', `${nOn}/${items.length}`)));
     let lastLayer = null;
     for (const d of items) {
       const st = S.items[d.id];
       if (d.layer !== lastLayer && D.filter(x => x.layer === d.layer).length > 1) { det.append(h('div', { class: 'sub' }, LYR[d.layer].titolo)); }
       lastLayer = d.layer;
       const sw = document.createElement('canvas'); sw.width = 52; sw.height = 28; sw.dataset.id = d.id; swatchDraw(sw.getContext('2d'), d, st, 3, 4, 20); sw.style.width = '26px'; sw.style.height = '14px';
-      const it = h('div', { class: 'it' + (st.on ? '' : ' off') },
+      const it = h('div', { class: 'it' + (st.on ? '' : ' off') + (selMode ? ' pick' : '') + (SEL.has(d.id) ? ' picked' : '') },
+        selMode ? h('input', { type: 'checkbox', class: 'selbox', title: 'Seleziona per modificare insieme', 'aria-label': 'Seleziona ' + d.t, checked: SEL.has(d.id), onchange: e => { e.target.checked ? SEL.add(d.id) : SEL.delete(d.id); buildLayers(); } }) : '',
         chk('c-' + d.id, st.on, v => set(() => st.on = v, true)),
         h('button', { class: 'sw', type: 'button', title: 'Modifica la resa', 'aria-label': 'Modifica la resa di ' + d.t, onclick: () => { openEd = openEd === d.id ? null : d.id; buildLayers(); } }, sw),
         h('label', { for: 'c-' + d.id }, d.t), h('span', { class: 'v', id: 'v-' + d.id }, ''));
@@ -534,6 +601,7 @@ function editor(d) {
     if (st.labelKey !== undefined) e.append(h('label', { class: 'row2' }, chk('e-l', st.label, up(v => st.label = v)), st.prop ? 'numero di eventi' : 'nome'));
   }
   e.append(h('div', { class: 'row2', style: 'margin-top:6px' }, h('button', { class: 'btn', type: 'button', onclick: () => set(() => Object.assign(st, clone(d.st)), true) }, 'Stile originale'),
+    h('button', { class: 'btn', type: 'button', title: 'Poi «Incolla stile» in Modifica insieme lo applica alla selezione', onclick: () => { CLIP = { geom: d.geom, st: clone(st), t: d.t }; buildLayers(); toast(`Stile di «${d.t}» copiato`); } }, 'Copia stile'),
     h('span', { class: 'note', style: 'margin:0' }, (LYR[d.layer].fonti || []).map(id => FON[id]?.autore || id).filter((v, i, a) => a.indexOf(v) === i).join(' · '))));
   return e;
 }
