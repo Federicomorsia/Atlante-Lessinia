@@ -124,9 +124,12 @@ const KEY = 'atlante-lessinia-compositore-v1';
 const ASPECTS = [['1.5', '3 : 2'], ['1.333', '4 : 3'], ['1', '1 : 1'], ['0.8', '4 : 5'], ['0.667', '2 : 3'], ['1.414', 'A orizzontale'], ['0.707', 'A verticale'], ['1.778', '16 : 9']];
 const clone = o => JSON.parse(JSON.stringify(o));
 const defaults = () => Object.fromEntries(D.map(d => [d.id, Object.assign({ on: false }, clone(d.st))]));
-let S = { items: defaults(), view: null, aspect: 1.5, wmm: 180, dpi: 300, paper: '#FBFBF8', transparent: false,
+const BASE = { view: null, aspect: 1.5, wmm: 180, dpi: 300, paper: '#FBFBF8', transparent: false,
   areaLabels: 'off', areaMin: 5, unit: 'auto', areaSize: 1.6, box: false, corner: 'bl', boxSize: 2.1, scale: false, north: false, yr: [2012, 2026] };
-try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.items) { const base = defaults(); for (const k in base) if (s.items[k]) Object.assign(base[k], s.items[k]); s.items = base; S = Object.assign(S, s); } } catch (e) {}
+// a stored state (page or saved view) over the current catalogue: unknown items are dropped, new ones get their defaults
+function hydrate(s) { const items = defaults(); for (const k in items) if (s?.items?.[k]) Object.assign(items[k], s.items[k]); return Object.assign(clone(BASE), clone(s || {}), { items }); }
+let S = hydrate(null);
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.items) S = hydrate(s); } catch (e) {}
 const hist = [];
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 function set(fn, rebuild = false) { hist.push(JSON.stringify(S)); if (hist.length > 80) hist.shift(); fn(); save(); schedule(); if (rebuild) buildUI(); }
@@ -494,6 +497,74 @@ function buildOpts() {
   g.append(h('p', { class: 'note' }, 'Gli anni filtrano eventi, fototrappole e predazioni; i livelli 2022 compaiono solo se l\'intervallo comprende il 2022. Superfici, lunghezze e conteggi del TXT riguardano solo l\'area inquadrata.'));
 }
 function buildUI() { buildFrame(); buildLayers(); buildOpts(); }
+
+// ---------------------------------------------------------------- saved views: frame, layers, styles and options under a name
+const VKEY = 'atlante-lessinia-compositore-viste-v1';
+let VIEWS = []; try { VIEWS = JSON.parse(localStorage.getItem(VKEY) || '[]'); if (!Array.isArray(VIEWS)) VIEWS = []; } catch (e) {}
+let curView = null;
+function saveViews() { try { localStorage.setItem(VKEY, JSON.stringify(VIEWS)); return true; } catch (e) { toast('Spazio del browser esaurito: elimina qualche vista o esportale in un file'); return false; } }
+function thumb() {   // small JPEG of the preview sheet
+  try { const k = 160 / cv.width, c = document.createElement('canvas'); c.width = 160; c.height = Math.max(1, Math.round(cv.height * k)); const x = c.getContext('2d'); x.fillStyle = S.paper; x.fillRect(0, 0, c.width, c.height); x.drawImage(cv, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .72); } catch (e) { return ''; }
+}
+const snapshot = () => ({ s: clone(S), t: new Date().toISOString(), thumb: thumb() });
+function storeView(v, fresh) { const prev = VIEWS.slice(); if (fresh) VIEWS.unshift(v); if (!saveViews()) { VIEWS = prev; return false; } curView = v.id; buildViews(); return true; }
+function addView() {
+  const inp = $('#vname'), name = inp.value.trim() || `Vista ${VIEWS.length + 1}`, same = VIEWS.find(v => v.name.toLowerCase() === name.toLowerCase());
+  if (same) { if (!confirm(`Esiste già una vista «${same.name}». Sostituirla con lo stato attuale?`)) return; return updateView(same.id); }
+  if (storeView(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name }, snapshot()), true)) { inp.value = ''; toast(`Vista «${name}» salvata`); }
+}
+function updateView(id) { const v = VIEWS.find(x => x.id === id); if (!v) return; const old = { s: v.s, t: v.t, thumb: v.thumb }; Object.assign(v, snapshot()); if (storeView(v)) toast(`Vista «${v.name}» aggiornata`); else Object.assign(v, old); }
+function openView(id) { const v = VIEWS.find(x => x.id === id); if (!v) return; set(() => { S = hydrate(v.s); }, true); curView = id; buildViews(); toast(`Vista «${v.name}» aperta`); }
+function renameView(id) { const v = VIEWS.find(x => x.id === id); const n = v && prompt('Nuovo nome della vista', v.name); if (!n || !n.trim()) return; v.name = n.trim(); saveViews(); buildViews(); }
+function deleteView(id) { const v = VIEWS.find(x => x.id === id); if (!v || !confirm(`Eliminare la vista «${v.name}»?`)) return; VIEWS = VIEWS.filter(x => x !== v); if (curView === id) curView = null; saveViews(); buildViews(); toast(`Vista «${v.name}» eliminata`); }
+function moveView(id, d) { const i = VIEWS.findIndex(x => x.id === id), j = i + d; if (i < 0 || j < 0 || j >= VIEWS.length) return; [VIEWS[i], VIEWS[j]] = [VIEWS[j], VIEWS[i]]; saveViews(); buildViews(); }
+async function exportViews() {
+  if (!VIEWS.length) return toast('Nessuna vista da esportare');
+  const data = JSON.stringify({ tipo: 'atlante-lessinia-compositore-viste', versione: 1, esportato: new Date().toISOString(), viste: VIEWS }, null, 1);
+  if (await deliver(`lessinia_viste_${stamp()}.json`, new Blob([data], { type: 'application/json' }))) toast(`Esportate ${VIEWS.length} viste`);
+}
+function importViews(f) {
+  if (!f) return;
+  f.text().then(t => {
+    const j = JSON.parse(t), list = Array.isArray(j) ? j : j.viste;
+    if (!Array.isArray(list)) throw new Error('il file non contiene viste del compositore');
+    let n = 0; const prev = VIEWS.slice();
+    for (const v of list) {
+      if (!v || !v.s || !v.s.items) continue;
+      const nv = { id: v.id || Date.now().toString(36) + n, name: String(v.name || 'Vista importata'), t: v.t || new Date().toISOString(), thumb: typeof v.thumb === 'string' && v.thumb.startsWith('data:image/') ? v.thumb : '', s: v.s };
+      const i = VIEWS.findIndex(x => x.id === nv.id); if (i >= 0) VIEWS[i] = nv; else VIEWS.push(nv); n++;
+    }
+    if (!saveViews()) { VIEWS = prev; return; }
+    buildViews(); toast(n ? `Importate ${n} viste` : 'Nessuna vista valida nel file');
+  }).catch(e => toast('Importazione non riuscita: ' + e.message)).finally(() => { $('#vfile').value = ''; });
+}
+function buildViews() {
+  const host = $('#views'); host.innerHTML = '';
+  $('#vcount').textContent = VIEWS.length ? `${VIEWS.length} ${VIEWS.length === 1 ? 'salvata' : 'salvate'} in questo browser` : 'inquadratura, livelli, stili e opzioni';
+  host.append(h('form', { class: 'vadd', onsubmit: e => { e.preventDefault(); addView(); } },
+    h('input', { type: 'text', id: 'vname', placeholder: `Nome della vista (es. Vista ${VIEWS.length + 1})`, 'aria-label': 'Nome della vista', maxlength: 80 }),
+    h('button', { class: 'btn primary', type: 'submit' }, 'Salva vista')));
+  if (!VIEWS.length) host.append(h('p', { class: 'note' }, 'Nessuna vista salvata. Una vista conserva l\'inquadratura, i livelli accesi con la loro resa, il foglio e le opzioni delle superfici.'));
+  const ul = h('ul', { class: 'vlist' });
+  VIEWS.forEach((v, i) => {
+    const on = Object.values(v.s.items || {}).filter(x => x.on).length, dt = new Date(v.t);
+    const img = v.thumb ? h('img', { src: v.thumb, alt: '' }) : h('span', { class: 'noimg' });
+    ul.append(h('li', { class: 'vit' + (v.id === curView ? ' cur' : '') },
+      h('button', { class: 'vopen', type: 'button', title: 'Apri la vista', onclick: () => openView(v.id) }, img,
+        h('span', { class: 'vtx' }, h('b', {}, v.name), h('small', {}, `${on} ${on === 1 ? 'elemento' : 'elementi'} · ${Math.round(v.s.wmm || 180)} mm · ${dt.toLocaleDateString('it-IT')} ${dt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`))),
+      h('span', { class: 'vact' },
+        h('button', { class: 'btn', type: 'button', title: 'Sovrascrivi con lo stato attuale', onclick: () => { if (v.id === curView || confirm(`Sovrascrivere «${v.name}» con lo stato attuale?`)) updateView(v.id); } }, 'Aggiorna'),
+        h('button', { class: 'btn', type: 'button', title: 'Rinomina', onclick: () => renameView(v.id) }, 'Rinomina'),
+        h('button', { class: 'btn ico', type: 'button', title: 'Sposta su', 'aria-label': 'Sposta su', disabled: i === 0, onclick: () => moveView(v.id, -1) }, '↑'),
+        h('button', { class: 'btn ico', type: 'button', title: 'Sposta giù', 'aria-label': 'Sposta giù', disabled: i === VIEWS.length - 1, onclick: () => moveView(v.id, 1) }, '↓'),
+        h('button', { class: 'btn ico', type: 'button', title: 'Elimina', 'aria-label': `Elimina ${v.name}`, onclick: () => deleteView(v.id) }, '×'))));
+  });
+  if (VIEWS.length) host.append(ul);
+  host.append(h('div', { class: 'row2', style: 'margin-top:8px' },
+    h('button', { class: 'btn', type: 'button', disabled: !VIEWS.length, onclick: exportViews }, 'Esporta viste (.json)'),
+    h('button', { class: 'btn', type: 'button', onclick: () => $('#vfile').click() }, 'Importa…'),
+    h('input', { type: 'file', id: 'vfile', accept: '.json,application/json', hidden: '', onchange: e => importViews(e.target.files[0]) })));
+}
 $('#lq').addEventListener('input', buildLayers);
 $('#undo').addEventListener('click', () => { if (!hist.length) return toast('Niente da annullare'); S = JSON.parse(hist.pop()); save(); buildUI(); schedule(); });
 
@@ -559,7 +630,7 @@ async function exportAll(withPng) {
 $('#exPng').addEventListener('click', () => exportAll(true));
 $('#exTxt').addEventListener('click', () => exportAll(false));
 
-buildPresets(); buildUI(); schedule();
+buildPresets(); buildViews(); buildUI(); schedule();
 document.fonts?.ready.then(schedule);
 window.__compositore = { get S() { return S; }, D, stats, render, txt };
 })();
