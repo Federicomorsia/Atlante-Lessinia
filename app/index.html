@@ -423,7 +423,8 @@ inter('pred_comuni', 'pred_comuni');
 
 // ---- 01 idrografia + curve
 addGeo('idro_aree', await src('data/osm_idrografia_aree.geojson'));
-L('idro_aree', { id: 'idro_aree', type: 'fill', source: 'idro_aree', paint: { 'fill-color': '#A9C7DC', 'fill-outline-color': C.water } });
+const ALVEO = ['in', ['get', 'tipo'], ['literal', ['river', 'stream', 'canal']]];   // alvei disegnati come aree: fanno parte dei corsi d'acqua
+L('idro_aree', { id: 'idro_aree', type: 'fill', source: 'idro_aree', filter: ['!', ALVEO], paint: { 'fill-color': '#A9C7DC', 'fill-outline-color': C.water } });
 inter('idro_aree', 'idro_aree');
 addGeo('curve', await src('data/dem_curve_livello_50m.geojson'));
 L('curve', { id: 'curve', type: 'line', source: 'curve', filter: ['!', ['get', 'direttrice']], minzoom: 10.5,
@@ -434,13 +435,20 @@ L('curve', { id: 'curve_lab', type: 'symbol', source: 'curve', filter: ['get', '
   layout: { 'symbol-placement': 'line', 'text-field': ['to-string', ['get', 'quota']], 'text-font': F_REG, 'text-size': 9.5, 'symbol-spacing': 420, 'text-max-angle': 25 },
   paint: { 'text-color': '#8C7A62', 'text-halo-color': C.paper, 'text-halo-width': 1.6 } });
 addGeo('idro', await src('data/osm_idrografia_linee.geojson'));
-const IWIDTH = ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'tipo'], 'river', 1.4, .45], 14, ['match', ['get', 'tipo'], 'river', 2.4, 1.1]];
-L('idro', { id: 'idro', type: 'line', source: 'idro', filter: ['!=', ['get', 'intermittente'], 'yes'], paint: { 'line-color': C.water, 'line-width': IWIDTH, 'line-opacity': .9 } });
-L('idro', { id: 'idro_int', type: 'line', source: 'idro', filter: ['==', ['get', 'intermittente'], 'yes'], paint: { 'line-color': C.water, 'line-width': IWIDTH, 'line-dasharray': [3, 2], 'line-opacity': .9 } });
+// larghezza: la maggiore tra quella reale stimata (w, metri → pixel) e una minima leggibile che cresce con w^0,65,
+// così da lontano si legge la gerarchia e da vicino il torrente ha la sua larghezza vera e si allarga verso valle
+const MPX = 78271.517 * Math.cos(45.66 * Math.PI / 180);           // metri per pixel a zoom 0, alla latitudine dell'atlante
+const ILEG = { 8: .3, 10: .4, 12: .55, 14: .75, 16: .9, 18: .9, 20: .9 };   // px per un ruscello di 1 m: larghezza minima leggibile
+const IWIDTH = ['interpolate', ['exponential', 2], ['zoom'], ...Object.entries(ILEG).flatMap(([z, k]) =>
+  [+z, ['max', ['*', ['^', ['get', 'w'], .65], k], ['/', ['*', ['get', 'w'], 2 ** z], MPX]]])];
+const NOALV = ['!=', ['get', 'alveo'], 1];
+L('idro', { id: 'idro_alvei', type: 'fill', source: 'idro_aree', filter: ALVEO, paint: { 'fill-color': '#9DBFD6', 'fill-outline-color': C.water } });
+L('idro', { id: 'idro', type: 'line', source: 'idro', filter: ['all', NOALV, ['!=', ['get', 'intermittente'], 'yes']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.water, 'line-width': IWIDTH, 'line-opacity': .9 } });
+L('idro', { id: 'idro_int', type: 'line', source: 'idro', filter: ['all', NOALV, ['==', ['get', 'intermittente'], 'yes']], layout: { 'line-join': 'round' }, paint: { 'line-color': C.water, 'line-width': IWIDTH, 'line-dasharray': [3, 2], 'line-opacity': .9 } });
 L('idro', { id: 'idro_lab', type: 'symbol', source: 'idro', minzoom: 12, filter: ['has', 'nome'],
   layout: { 'symbol-placement': 'line', 'text-field': ['get', 'nome'], 'text-font': F_IT, 'text-size': 10.5, 'symbol-spacing': 380 },
   paint: { 'text-color': '#3F6E8F', 'text-halo-color': C.paper, 'text-halo-width': 1.5 } });
-inter('idro', 'idro'); inter('idro', 'idro_int');
+inter('idro', 'idro'); inter('idro', 'idro_int'); inter('idro', 'idro_alvei');
 addGeo('sorgenti', await src('data/osm_sorgenti.geojson'));
 L('sorgenti', { id: 'sorgenti', type: 'circle', source: 'sorgenti', paint: { 'circle-radius': 2.6, 'circle-color': C.sheet, 'circle-stroke-color': C.water, 'circle-stroke-width': 1.3 } });
 inter('sorgenti', 'sorgenti');
@@ -1079,6 +1087,15 @@ function showCard(cat, f) {
     title = 'Pozza d\'alpeggio'; body = dl([['Periodo', esc(p.periodo)], ['Coordinate', coord(f)]]) + `<p class="note">Posizione letta dai puntini della mappa VASA, precisione circa 20 m. La VASA indica per le pozze una superficie complessiva, non quella delle singole pozze.</p>`;
   } else if (cat === 'aperto') {
     title = p.classe; body = `<p>Copertura del suolo OSM. Le praterie d'altopiano sono in gran parte pascoli d'alpeggio, ma il poligono non corrisponde alla superficie assegnata a una specifica malga.</p>`;
+  } else if (cat === 'idro' && p.w !== undefined) {
+    const t = { river: 'fiume', stream: 'torrente / ruscello', canal: 'canale o roggia' }[p.tipo] || p.tipo;
+    title = p.nome || t;
+    body = dl([['Tipo', esc(t)], ['Regime', p.intermittente === 'yes' ? 'intermittente (in secca per parte dell\'anno)' : p.intermittente === 'no' ? 'perenne' : null],
+      ['Larghezza disegnata', p.alveo ? 'alveo disegnato come area' : '~' + fmt(p.w) + ' m (stima)'], ['Reticolo a monte', p.tipo === 'canal' ? null : fmt(p.monte) + ' km'], ['Oggetto OSM', osmLink(p.osm_id)]])
+      + `<p class="note">La larghezza è una stima cartografica ricavata dai chilometri di reticolo che confluiscono a monte di questo tratto (1 m + 1,4 m × √km), non una misura dell'alveo. Dove OSM disegna l'alveo come area, vale la forma dell'area.</p>`;
+  } else if (cat === 'idro') {
+    title = p.nome || ({ river: 'Alveo di fiume', stream: 'Alveo di torrente', canal: 'Canale' }[p.tipo] || 'Alveo');
+    body = dl([['Tipo', 'alveo disegnato come area'], ['Coordinate', coord(f)], ['Oggetto OSM', osmLink(p.osm_id)]]);
   } else if (cat === 'strade' || cat === 'piste') {
     const t = STRADA_IT[p.tipo] || p.tipo;
     title = p.nome || p.ref || t;

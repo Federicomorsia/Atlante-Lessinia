@@ -276,9 +276,13 @@ add('curve', 'd', 'Curve direttrici · 250 m', 'line', F('data/dem_curve_livello
 add('boschi', 'x', 'Boschi', 'poly', F('data/osm_boschi.geojson'), null, poly('#B9CDAE', { alpha: .7 }));
 for (const [c, col] of [['prateria / prato-pascolo', '#EEE7C8'], ['arbusteto / brughiera', '#DDE2C6'], ['roccia / ghiaione', '#E3E1DC'], ['abitato', '#E2DEDA'], ['cava', '#D8D2CB']])
   add('aperto', c, c[0].toUpperCase() + c.slice(1), 'poly', F('data/osm_copertura_aperta.geojson'), has('classe', c), poly(col, { alpha: .8 }));
-add('idro', 'p', 'Corsi d\'acqua', 'line', F('data/osm_idrografia_linee.geojson'), f => f.p.intermittente !== 'yes', line('#5C8DAF', .25));
-add('idro', 'i', 'Corsi d\'acqua intermittenti', 'line', F('data/osm_idrografia_linee.geojson'), f => f.p.intermittente === 'yes', line('#5C8DAF', .2, { dash: 'tratteggio' }));
-add('idro_aree', 'x', 'Specchi d\'acqua e pozze (OSM)', 'poly', F('data/osm_idrografia_aree.geojson'), null, poly('#A9C7DC', { stroke: true, sc: '#5C8DAF', sw: .08 }));
+// corsi d'acqua: ogni tratto ha una larghezza stimata w (metri) che cresce verso valle; dove OSM disegna l'alveo come area
+// il tratto è marcato alveo e la forma la dà l'area «Alvei di fiumi e torrenti»
+const ALVEO = new Set(['river', 'stream', 'canal']);
+add('idro', 'p', 'Corsi d\'acqua', 'line', F('data/osm_idrografia_linee.geojson'), f => f.p.intermittente !== 'yes' && !f.p.alveo, line('#5C8DAF', .25, { real: true }));
+add('idro', 'i', 'Corsi d\'acqua intermittenti', 'line', F('data/osm_idrografia_linee.geojson'), f => f.p.intermittente === 'yes' && !f.p.alveo, line('#5C8DAF', .22, { dash: 'tratteggio', real: true }));
+add('idro', 'a', 'Alvei di fiumi e torrenti (aree)', 'poly', F('data/osm_idrografia_aree.geojson'), f => ALVEO.has(f.p.tipo), poly('#9DBFD6', { stroke: true, sc: '#5C8DAF', sw: .08 }));
+add('idro_aree', 'x', 'Specchi d\'acqua e pozze (OSM)', 'poly', F('data/osm_idrografia_aree.geojson'), f => !ALVEO.has(f.p.tipo), poly('#A9C7DC', { stroke: true, sc: '#5C8DAF', sw: .08 }));
 add('sorgenti', 'x', 'Sorgenti', 'point', F('data/osm_sorgenti.geojson'), null, point('#5C8DAF', 1.1, 'anello'));
 add('comuni', 'x', 'Confini comunali', 'line', F('data/confini_comuni.geojson'), null, line('#6E7479', .15, { dash: 'tratteggio' }), { outline: true });
 add('province', 'x', 'Confini provinciali', 'line', F('data/confini_province.geojson'), null, line('#3B4045', .25, { dash: 'tratto-punto' }), { outline: true });
@@ -353,7 +357,7 @@ const PRESETS = {
   vasa: ['Uso del suolo VASA', '12 categorie, perimetro, pozze', () => { on(vasaIds('vasa_attuale')); on(['vasa_perimetro:x', 'vasa_pozze:x', 'curve:d']); }],
   macchie: ['Foto e macchie', 'ortofoto, boschi rossi in moltiplica', () => { on(['ortofoto:x', 'vasa_perimetro:x']); on(['vasa_attuale:2'], { color: '#E3231B', alpha: .85, blend: 'multiply' }); on(['vasa_attuale:3', 'vasa_attuale:4'], { color: '#E8C96A', alpha: .8, blend: 'multiply' }); on(['vasa_pozze:x'], { color: '#2F56C6', size: 1.2 }); }],
   campitura: ['Campitura', 'bosco rosso, pascolo giallo, acqua blu', () => { const r = '#E3231B', y = '#D4C25B'; on(['vasa_attuale:2', 'vasa_attuale:6', 'vasa_attuale:7', 'vasa_attuale:12'], { color: r }); on(['vasa_attuale:1', 'vasa_attuale:5', 'vasa_attuale:9', 'vasa_attuale:10'], { color: y }); on(['vasa_attuale:3', 'vasa_attuale:4'], { color: '#EFE3C4' }); on(['vasa_pozze:x', 'vasa_attuale:11'], { color: '#2F56C6' }); S.paper = y; }],
-  linee: ['Solo linee', 'rilievo, acque, strade, confini', () => { on(['curve:n', 'curve:d', 'idro:p', 'idro:i', 'strade:m', 'strade:l', 'piste:t', 'sentieri:250', 'sentieri:a', 'comuni:x', 'regioni:x', 'vasa_perimetro:x']); }],
+  linee: ['Solo linee', 'rilievo, acque, strade, confini', () => { on(['curve:n', 'curve:d', 'idro:p', 'idro:i', 'idro:a', 'strade:m', 'strade:l', 'piste:t', 'sentieri:250', 'sentieri:a', 'comuni:x', 'regioni:x', 'vasa_perimetro:x']); }],
   lupo: ['Lupo e alpeggi', 'eventi, predazioni, fototrappole su foto', () => { on(['ortofoto:x'], { gray: true, alpha: .55 }); on(['malghe:e', 'conflitti:x', 'fototrappole:x', 'regioni:x', 'parco:x', 'vasa_perimetro:x', ...Object.keys(EVC).map(c => `ev_${c}:x`)]); }]
 };
 function applyPreset(k) { set(() => { S.items = defaults(); S.paper = '#FBFBF8'; PRESETS[k][2](); }, true); toast('Partenza: ' + PRESETS[k][0]); }
@@ -452,7 +456,17 @@ async function render(ctx, Wpx, Hpx, ppm, opt = {}) {
         const dash = d.geom === 'line' ? (DASH[st.dash] || []) : (st.dash ? DASH.tratteggio : []);
         if (d.geom === 'line' && st.halo) { o.strokeStyle = S.transparent ? '#fff' : S.paper; o.lineWidth = (w * 2.6) * ppm / k; o.setLineDash([]); for (const f of fs) o.stroke(f.path); }
         o.strokeStyle = col; o.lineWidth = Math.max(w * ppm, .6) / k; o.setLineDash(dash.map(v => v * ppm / k));
-        for (const f of fs) o.stroke(f.path);
+        if (d.geom === 'line' && st.real) {
+          // larghezza reale: la maggiore tra quella stimata del corso d'acqua (w metri, in scala) e lo spessore scelto, che vale per
+          // un torrente di 4 m e cresce con w^0,65, così la gerarchia resta leggibile anche quando la larghezza vera è sotto il decimo di mm
+          const byW = new Map(); for (const f of fs) { const v = +f.p.w || 4; byW.has(v) ? byW.get(v).push(f) : byW.set(v, [f]); }
+          const kr = 1 / cosAt((rect[1] + rect[3]) / 2);           // metri reali → metri Mercator
+          for (const [v, g] of [...byW].sort((a, b) => a[0] - b[0])) {
+            const px = Math.max(w * ppm * (v / 4) ** .65, v * kr * k, .6);
+            o.lineWidth = px / k; o.setLineDash(dash.map(u => u * Math.max(1, px / (w * ppm)) * ppm / k));
+            for (const f of g) o.stroke(f.path);
+          }
+        } else for (const f of fs) o.stroke(f.path);
         o.setLineDash([]); compose(d.geom === 'line' ? st : { alpha: 1, blend: 'normal' });
       }
       if (stage === 'point' && d.geom === 'point') {
@@ -751,6 +765,8 @@ function editor(d) {
     e.append(row('Colore', col('e-c', st.color, L(v => st.color = v))), row('Spessore mm', rng('e-w', .03, 2, .01, st.w, L(v => st.w = v))),
       row('Tratto', sel('e-d', Object.keys(DASH).map(k => [k, k]), st.dash, up(v => st.dash = v))), row('Opacità', rng('e-a', .05, 1, .05, st.alpha, L(v => st.alpha = v))),
       row('Fusione', sel('e-b', BLENDS, st.blend, up(v => st.blend = v))), h('label', { class: 'row2' }, chk('e-h', st.halo, up(v => st.halo = v)), 'alone del colore del foglio'));
+    if ('real' in st) e.append(h('label', { class: 'row2', title: 'Ogni tratto prende la larghezza stimata del corso d\'acqua, che cresce verso valle. Lo spessore sopra vale per un torrente di 4 m.' },
+      chk('e-r', st.real, up(v => st.real = v)), 'larghezza reale (si allarga verso valle)'));
   } else {
     e.append(row('Forma', sel('e-sh', SHAPES, st.shape, up(v => st.shape = v))), row('Colore', col('e-c', st.color, L(v => st.color = v))),
       row(st.prop ? 'Scala cerchi' : 'Dimensione mm', rng('e-z', .3, 6, .05, st.size, L(v => st.size = v))), row('Opacità', rng('e-a', .05, 1, .05, st.alpha, L(v => st.alpha = v))));
@@ -868,7 +884,7 @@ function txt(ST, name) {
     const st = S.items[x.d.id], g = GRP[LYR[x.d.layer].gruppo], bl = (BLENDS.find(b => b[0] === st.blend) || [, st.blend])[1];
     const resa = x.kind === 'raster' ? `immagine, opacità ${Math.round(st.alpha * 100)}%, fusione ${bl}${st.gray ? ', bianco e nero' : ''}`
       : x.kind === 'poly' ? `${st.mode}${st.mode === 'pieno' || st.mode === 'tratteggio' || st.mode === 'puntini' ? ' ' + st.color : ''}, opacità ${Math.round(st.alpha * 100)}%, fusione ${bl}${st.stroke ? `, bordo ${st.sc} ${st.sw} mm` : ''}`
-      : x.kind === 'line' ? `linea ${st.color} ${st.w} mm ${st.dash}, opacità ${Math.round(st.alpha * 100)}%` : `${st.shape} ${st.color} ${st.size} mm`;
+      : x.kind === 'line' ? `linea ${st.color} ${st.w} mm${st.real ? ' (larghezza reale stimata, minimo per un torrente di 4 m)' : ''} ${st.dash}, opacità ${Math.round(st.alpha * 100)}%` : `${st.shape} ${st.color} ${st.size} mm`;
     const lt = LYR[x.d.layer].titolo; L.push(`[${g.id}] ${lt}${D.filter(d => d.layer === x.d.layer).length > 1 ? ' — ' + x.d.t : ''}`);
     L.push(`     resa: ${resa}`);
     if (x.kind === 'poly') L.push(`     nell'inquadratura: ${fmtArea(x.m2, 'ha')} = ${Math.round(x.m2).toLocaleString('it-IT')} m² (${nf(x.pct, 2)} % dell'inquadratura) · ${x.n} ${x.n === 1 ? 'poligono' : 'poligoni'}`);

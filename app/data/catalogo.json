@@ -190,8 +190,9 @@
     "forma": "linea",
     "colore": "#5C8DAF",
     "spessore": 1.2,
-    "testo": "Corsi d'acqua; tratteggio = intermittente"
-   }
+    "testo": "Corsi d'acqua, più larghi verso valle; tratteggio = intermittente; aree = alvei disegnati in OSM"
+   },
+   "nota": "Larghezza stimata dai km di reticolo a monte (1 m + 1,4 m × √km), non misurata. Dove OSM disegna l'alveo come area (Adige, Agno, Chiampo, Alpone, Illasi…) vale la forma dell'area."
   },
   {
    "id": "idro_aree",
@@ -209,7 +210,8 @@
    "legenda": {
     "forma": "area",
     "colore": "#A9C7DC"
-   }
+   },
+   "nota": "Laghi, bacini, pozze d'alpeggio. Gli alvei dei fiumi sono nel livello Idrografia."
   },
   {
    "id": "sorgenti",

@@ -69,6 +69,17 @@ Strade e piste coprono tutta la rete `highway=*` di OpenStreetMap sull'estension
 
 Aggiornamento: scarica i quattro quadranti da Overpass in `raw/osm_highway_{a,b,c,d}.json` con `[out:json][timeout:240];way["highway"](S,O,N,E);out tags geom;` (a 45.66–45.84 / 10.80–11.07, b 45.66–45.84 / 11.07–11.34, c 45.48–45.66 / 10.80–11.07, d 45.48–45.66 / 11.07–11.34), poi `python3 build/strade.py`. Lo script usa solo la libreria standard e sostituisce la parte `roads` di `scripts/03_osm.py`.
 
+## Corsi d'acqua con forma realistica (gruppo 01)
+
+I corsi d'acqua non sono più linee tutte uguali: ogni tratto ha una larghezza stimata che cresce verso valle, le curve sono ammorbidite e i fiumi che OSM disegna come aree (Adige, canale Biffis, Agno, Chiampo, Alpone, Illasi e altri) compaiono con la loro sagoma reale.
+
+- `build/idro.py` (solo libreria standard) legge `raw/osm_water.json`, ricostruisce la rete orientata (OSM disegna i corsi d'acqua nel verso della corrente) e accumula i km di reticolo a monte di ogni punto. La larghezza è `1 m + 1,4 m × √km`, a classi del 25%, con 25 m minimi per i fiumi. Canali e rogge restano a 4 m e non accumulano, perché sono derivazioni artificiali spesso ad anello. È una **stima cartografica**, non una misura dell'alveo.
+- Le linee sono spezzate alle confluenze e ammorbidite con due passate di Chaikin, a estremi fermi. I tratti che scorrono dentro un'area d'acqua disegnata hanno `alveo: 1` e non si disegnano, perché la forma la dà l'area.
+- **Atlante**: lo spessore è il maggiore tra la larghezza vera in scala e un minimo leggibile che cresce con la dimensione del corso d'acqua. Da lontano si legge la gerarchia, da vicino il torrente ha la sua larghezza. Gli alvei come aree fanno parte del livello «Idrografia»; la scheda di un tratto riporta larghezza stimata e km di reticolo a monte.
+- **Compositore**: nuovo elemento «Alvei di fiumi e torrenti (aree)». Le due voci di linea hanno l'opzione *larghezza reale (si allarga verso valle)*: lo spessore scelto vale per un torrente di 4 m.
+
+Aggiornamento: rigenera `raw/osm_water.json` con la query di `scripts/03_osm.py`, poi `python3 scripts/03_osm.py water` (per le aree) e `python3 build/idro.py`.
+
 ## Paesaggio rurale storico · Alti Pascoli (gruppo 07)
 
 Nuovo gruppo di livelli dalla *Valutazione storico ambientale* (VASA, allegato n. 2 del dossier di candidatura degli Alti Pascoli della Lessinia al Registro nazionale dei paesaggi rurali storici):
